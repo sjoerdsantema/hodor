@@ -28,7 +28,8 @@ at the SSO portal (skipped with --no-revoke or when offline), delete its token
 from the SSO token cache (~/.aws/sso/cache) and delete the role credentials
 lieuwe cached for every profile of that session.
 
-Without flags lieuwe logs out of the only sso-session in the AWS config file
+Without flags lieuwe logs out of the sso-session named by the
+default_sso_session setting, else the only sso-session in the AWS config file
 (or the only legacy start URL when there are no sso-sessions). Other files in
 the SSO cache dir, such as other AWS CLI sessions, are left alone.
 

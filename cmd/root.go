@@ -13,6 +13,7 @@ import (
 	"github.com/sjoerdsantema/lieuwe/internal/creds"
 	"github.com/sjoerdsantema/lieuwe/internal/paths"
 	"github.com/sjoerdsantema/lieuwe/internal/picker"
+	"github.com/sjoerdsantema/lieuwe/internal/settings"
 	"github.com/sjoerdsantema/lieuwe/internal/shellenv"
 	"github.com/sjoerdsantema/lieuwe/internal/ssotoken"
 	"github.com/sjoerdsantema/lieuwe/internal/state"
@@ -63,7 +64,7 @@ func init() {
 
 	f := rootCmd.Flags()
 	f.BoolVarP(&assumeUnset, "unset", "u", false, "remove lieuwe's AWS variables from the current shell")
-	f.StringVarP(&assumeRegion, "region", "r", "", "region to export (default: the profile's region, else its SSO region)")
+	f.StringVarP(&assumeRegion, "region", "r", "", "region to export (default: the profile's region, else the default_region setting, else its SSO region)")
 	f.BoolVar(&assumeProfileOnly, "profile-only", false, "export only AWS_PROFILE and the region; SDKs then refresh credentials from the SSO token themselves")
 	f.BoolVarP(&assumeConsole, "console", "c", false, "open the AWS console for the profile in the browser instead of exporting credentials")
 }
@@ -213,16 +214,21 @@ func selectProfile(ctx context.Context, cmd *cobra.Command, args []string) (awsc
 	return p, nil
 }
 
-// profileRegion picks the region: flag > profile region > SSO region. It
-// never falls back to a hardcoded default.
+// profileRegion picks the region via settings.ResolveRegion: flag > profile
+// region > default_region setting > SSO region. It never falls back to a
+// hardcoded default.
 func profileRegion(flag string, p awsconfig.Profile) string {
-	if flag != "" {
-		return flag
+	return settings.ResolveRegion(flag, p, loadSettings())
+}
+
+// loadSettings returns the user settings. An unreadable settings file only
+// warns, so a broken file never blocks assuming a role.
+func loadSettings() settings.Settings {
+	s, err := settings.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "lieuwe: warning: ignoring settings: %v\n", err)
 	}
-	if p.Region != "" {
-		return p.Region
-	}
-	return p.SSORegion
+	return s
 }
 
 // rememberProfile records the last assumed profile for the picker. Failing

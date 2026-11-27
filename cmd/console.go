@@ -26,8 +26,8 @@ var consoleCmd = &cobra.Command{
 profile, using the AWS federation sign-in endpoint.
 
 Without a profile (or with an inexact name) a searchable profile list is
-shown. The region is --region, else the profile's region, else its SSO
-region. --url prints the sign-in URL to stdout instead of opening it; the
+shown. The region is --region, else the profile's region, else the
+default_region setting, else its SSO region. --url prints the sign-in URL to stdout instead of opening it; the
 URL contains a sign-in token, so treat it as a secret.`,
 	Example: `  lieuwe console acme-dev/AdminAccess-111111111111
   lieuwe console acme-dev --service s3 --region eu-west-1
@@ -84,7 +84,7 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 func init() {
 	f := consoleCmd.Flags()
 	f.StringVar(&consoleService, "service", "", "console service to open, e.g. s3, ec2, cloudwatch (default: the console home)")
-	f.StringVarP(&consoleRegion, "region", "r", "", "console region (default: the profile's region, else its SSO region)")
+	f.StringVarP(&consoleRegion, "region", "r", "", "console region (default: the profile's region, else the default_region setting, else its SSO region)")
 	f.BoolVar(&consoleURL, "url", false, "print the sign-in URL to stdout instead of opening the browser (it contains a sign-in token)")
 	rootCmd.AddCommand(consoleCmd)
 }

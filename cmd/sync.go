@@ -10,6 +10,7 @@ import (
 
 	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
 	"github.com/sjoerdsantema/lieuwe/internal/paths"
+	"github.com/sjoerdsantema/lieuwe/internal/settings"
 	"github.com/sjoerdsantema/lieuwe/internal/ssotoken"
 	ssosync "github.com/sjoerdsantema/lieuwe/internal/sync"
 	"github.com/spf13/cobra"
@@ -46,10 +47,7 @@ Requires a valid SSO token: run ` + "`lieuwe login`" + ` first.`,
 		if err != nil {
 			return err
 		}
-		region := syncRegion
-		if region == "" {
-			region = sess.SSORegion
-		}
+		region := settings.SyncRegion(syncRegion, sess, loadSettings())
 
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
@@ -101,19 +99,15 @@ Requires a valid SSO token: run ` + "`lieuwe login`" + ` first.`,
 	},
 }
 
-// syncTarget picks the sso-session to sync: --session, else the only one.
+// syncTarget picks the sso-session to sync: --session, else the
+// default_sso_session setting, else the only one.
 func syncTarget(configPath string) (awsconfig.Session, error) {
 	sessions, err := awsconfig.LoadSessions(configPath)
 	if err != nil {
 		return awsconfig.Session{}, err
 	}
-	if syncSession != "" {
-		for _, s := range sessions {
-			if s.Name == syncSession {
-				return s, nil
-			}
-		}
-		return awsconfig.Session{}, fmt.Errorf("unknown sso-session %q in %s%s", syncSession, configPath, sessionList(sessions))
+	if syncSession != "" || defaultSession() != "" {
+		return pickSession(configPath, sessions, syncSession)
 	}
 	switch len(sessions) {
 	case 0:
@@ -154,8 +148,8 @@ func printSyncReport(w io.Writer, roles int, rep ssosync.Report) {
 }
 
 func init() {
-	syncCmd.Flags().StringVar(&syncSession, "session", "", "name of the [sso-session NAME] to sync (default: the only one)")
-	syncCmd.Flags().StringVarP(&syncRegion, "region", "r", "", "region for generated profiles (default: the sso-session's sso_region)")
+	syncCmd.Flags().StringVar(&syncSession, "session", "", "name of the [sso-session NAME] to sync (default: the default_sso_session setting, else the only one)")
+	syncCmd.Flags().StringVarP(&syncRegion, "region", "r", "", "region for generated profiles (default: the default_region setting, else the sso-session's sso_region)")
 	syncCmd.Flags().BoolVar(&syncDryRun, "dry-run", false, "print what would change to stderr without writing anything")
 	syncCmd.Flags().BoolVar(&syncPrune, "prune", false, "remove managed profiles that SSO no longer returns")
 	syncCmd.Flags().BoolVar(&syncAdopt, "adopt", false, "move covered hand-written profiles into the managed block under the generated name")

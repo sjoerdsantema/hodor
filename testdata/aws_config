@@ -37,6 +37,12 @@ sso_role_name = Billing
 region = us-east-1
 output = json
 
+# SSO profile without a region: inherits the default_region setting
+[profile zz-noregion/ReadOnly-999999999999]
+sso_session = acme
+sso_account_id = 999999999999
+sso_role_name = ReadOnly
+
 # non-SSO profiles (skipped)
 [profile static-keys]
 region = eu-west-1

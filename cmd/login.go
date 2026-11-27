@@ -9,6 +9,7 @@ import (
 
 	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
 	"github.com/sjoerdsantema/lieuwe/internal/paths"
+	"github.com/sjoerdsantema/lieuwe/internal/settings"
 	"github.com/sjoerdsantema/lieuwe/internal/ssotoken"
 	"github.com/spf13/cobra"
 )
@@ -26,8 +27,10 @@ var loginCmd = &cobra.Command{
 authorization flow and cache the SSO token in the AWS CLI v2 token cache
 (~/.aws/sso/cache), so lieuwe and the AWS CLI share the same session.
 
-Without flags lieuwe logs in to the only sso-session in the AWS config file
-(or the only legacy start URL when there are no sso-sessions).`,
+Without flags lieuwe logs in to the sso-session named by the
+default_sso_session setting (see ` + "`lieuwe config`" + `), else the only
+sso-session in the AWS config file (or the only legacy start URL when there
+are no sso-sessions).`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if loginSession != "" && loginProfile != "" {
@@ -57,12 +60,12 @@ func loginTarget(configPath string) (ssotoken.Target, error) {
 }
 
 // resolveTarget picks an SSO portal: the profile's (--profile) > the named
-// sso-session (--session) > the only sso-session in the config > the only
-// legacy start URL. Shared by login and logout.
+// sso-session (--session) > the default_sso_session setting > the only
+// sso-session in the config > the only legacy start URL. Shared by login and
+// logout.
 func resolveTarget(configPath, session, profile string) (ssotoken.Target, error) {
-	loginSession, loginProfile := session, profile
-	if loginProfile != "" {
-		p, err := awsconfig.Find(configPath, loginProfile)
+	if profile != "" {
+		p, err := awsconfig.Find(configPath, profile)
 		if err != nil {
 			return ssotoken.Target{}, err
 		}
@@ -73,13 +76,12 @@ func resolveTarget(configPath, session, profile string) (ssotoken.Target, error)
 	if err != nil {
 		return ssotoken.Target{}, err
 	}
-	if loginSession != "" {
-		for _, s := range sessions {
-			if s.Name == loginSession {
-				return ssotoken.TargetForSession(s), nil
-			}
+	if session != "" || defaultSession() != "" {
+		s, err := pickSession(configPath, sessions, session)
+		if err != nil {
+			return ssotoken.Target{}, err
 		}
-		return ssotoken.Target{}, fmt.Errorf("unknown sso-session %q in %s%s", loginSession, configPath, sessionList(sessions))
+		return ssotoken.TargetForSession(s), nil
 	}
 	if len(sessions) == 1 {
 		return ssotoken.TargetForSession(sessions[0]), nil
@@ -108,6 +110,27 @@ func resolveTarget(configPath, session, profile string) (ssotoken.Target, error)
 		}
 	}
 	return ssotoken.Target{}, fmt.Errorf("multiple SSO start URLs in %s; choose one with --profile", configPath)
+}
+
+// defaultSession returns the default_sso_session setting, or "".
+func defaultSession() string {
+	return loadSettings().DefaultSSOSession
+}
+
+// pickSession returns the sso-session named by flag, else the one named by
+// the default_sso_session setting. Errors say where the name came from.
+// Callers handle the case where neither is set.
+func pickSession(configPath string, sessions []awsconfig.Session, flag string) (awsconfig.Session, error) {
+	name, source := flag, ""
+	if name == "" {
+		name, source = defaultSession(), " (from the "+settings.KeyDefaultSSOSession+" setting in "+settings.Path()+")"
+	}
+	for _, s := range sessions {
+		if s.Name == name {
+			return s, nil
+		}
+	}
+	return awsconfig.Session{}, fmt.Errorf("unknown sso-session %q%s in %s%s", name, source, configPath, sessionList(sessions))
 }
 
 func sessionList(sessions []awsconfig.Session) string {
