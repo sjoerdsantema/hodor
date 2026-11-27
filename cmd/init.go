@@ -28,9 +28,16 @@ Add one of these lines to your shell startup file:
 		default:
 			return fmt.Errorf("unsupported shell %q (supported: zsh, bash)", args[0])
 		}
-		_, err := fmt.Fprint(os.Stdout, wrapperScript(args[0], passThroughWords()))
+		_, err := fmt.Fprint(os.Stdout, wrapperScript(args[0], noCheckWords(), passThroughWords()))
 		return err
 	},
+}
+
+// noCheckWords are pass-through subcommands that run without the expiry
+// check first: status reports the expiry itself and runs from the prompt,
+// where a warning on every redraw would be noise.
+func noCheckWords() []string {
+	return append([]string{statusCmd.Name()}, statusCmd.Aliases...)
 }
 
 func init() {
@@ -58,11 +65,15 @@ func passThroughWords() []string {
 
 // wrapperScript renders the lieuwe shell function. The code is plain POSIX
 // sh plus `local`, so it works in zsh and in macOS's bash 3.2.
-func wrapperScript(shell string, words []string) string {
+func wrapperScript(shell string, noCheck, words []string) string {
 	return fmt.Sprintf(`# lieuwe shell integration (%[1]s). Load it with:
 #   eval "$(command lieuwe init %[1]s)"
 lieuwe() {
   case "${1-}" in
+    %[3]s)
+      command lieuwe "$@"
+      return $?
+      ;;
     %[2]s)
       command lieuwe __expiry-check
       command lieuwe "$@"
@@ -74,5 +85,5 @@ lieuwe() {
   eval "$__lieuwe_out"
   command lieuwe __expiry-check
 }
-`, shell, strings.Join(words, "|"))
+`, shell, strings.Join(words, "|"), strings.Join(noCheck, "|"))
 }

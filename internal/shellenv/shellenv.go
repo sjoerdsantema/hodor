@@ -133,12 +133,13 @@ func ExpiryWarning(profile, expiration string, now time.Time, threshold time.Dur
 		refresh = "lieuwe " + profile
 	}
 	if left <= 0 {
-		return fmt.Sprintf("lieuwe: credentials for %s expired %s ago – run %s to refresh", who, roundMinutes(-left), refresh)
+		return fmt.Sprintf("lieuwe: credentials for %s expired %s ago – run %s to refresh", who, ShortDuration(-left), refresh)
 	}
-	return fmt.Sprintf("lieuwe: credentials for %s expire in %s – run %s to refresh", who, roundMinutes(left), refresh)
+	return fmt.Sprintf("lieuwe: credentials for %s expire in %s – run %s to refresh", who, ShortDuration(left), refresh)
 }
 
-func roundMinutes(d time.Duration) string {
+// ShortDuration renders a positive duration compactly: 42s, 37m, 1h05m, 3d.
+func ShortDuration(d time.Duration) string {
 	if d < time.Minute {
 		return fmt.Sprintf("%ds", int(d.Round(time.Second)/time.Second))
 	}
