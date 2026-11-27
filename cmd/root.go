@@ -156,13 +156,7 @@ Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and op
 	if err != nil {
 		return err
 	}
-	script := shellenv.AssumeScript(p.Name, region, shellenv.Credentials{
-		AccessKeyID:     c.AccessKeyID,
-		SecretAccessKey: c.SecretAccessKey,
-		SessionToken:    c.SessionToken,
-		Expiration:      c.Expiration,
-	})
-	if _, err := script.WriteTo(os.Stdout); err != nil {
+	if _, err := shellenv.AssumeScript(p.Name, region, shellCreds(c)).WriteTo(os.Stdout); err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "[%s] assumed %s in %s (%s), expires %s\n",

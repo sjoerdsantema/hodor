@@ -71,17 +71,69 @@ type Credentials struct {
 	Expiration      time.Time
 }
 
+// Var is one environment variable assignment.
+type Var struct {
+	Name  string
+	Value string
+}
+
+// AssumeVars returns the variables for a full role assumption, in output
+// order, plus the names to remove (the region vars when region is empty).
+// It is the single source of the variable set, shared by the shell assume
+// path (AssumeScript) and `lieuwe exec`.
+func AssumeVars(profile, region string, c Credentials) (set []Var, unset []string) {
+	set = []Var{
+		{AccessKeyID, c.AccessKeyID},
+		{SecretAccessKey, c.SecretAccessKey},
+		{SessionToken, c.SessionToken},
+		{Profile, profile},
+	}
+	if region == "" {
+		unset = []string{Region, DefaultRegion}
+	} else {
+		set = append(set, Var{Region, region}, Var{DefaultRegion, region})
+	}
+	set = append(set,
+		Var{Expiration, c.Expiration.UTC().Format(time.RFC3339)},
+		Var{ActiveProfile, profile},
+	)
+	return set, unset
+}
+
 // AssumeScript exports static role credentials plus profile and region vars.
 func AssumeScript(profile, region string, c Credentials) *Script {
+	set, unset := AssumeVars(profile, region, c)
 	s := &Script{}
-	s.Export(AccessKeyID, c.AccessKeyID)
-	s.Export(SecretAccessKey, c.SecretAccessKey)
-	s.Export(SessionToken, c.SessionToken)
-	s.Export(Profile, profile)
-	exportRegion(s, region)
-	s.Export(Expiration, c.Expiration.UTC().Format(time.RFC3339))
-	s.Export(ActiveProfile, profile)
+	s.Unset(unset...)
+	for _, v := range set {
+		s.Export(v.Name, v.Value)
+	}
 	return s
+}
+
+// ChildEnv returns environ with every lieuwe-managed variable, the legacy
+// AWS_SECURITY_TOKEN, AWS_DEFAULT_PROFILE and the given extra names removed,
+// followed by the set variables. Existing credentials are thus replaced,
+// never duplicated.
+func ChildEnv(environ []string, set []Var, remove ...string) []string {
+	drop := map[string]bool{"AWS_SECURITY_TOKEN": true, "AWS_DEFAULT_PROFILE": true}
+	for _, n := range AllVars {
+		drop[n] = true
+	}
+	for _, n := range remove {
+		drop[n] = true
+	}
+	out := make([]string, 0, len(environ)+len(set))
+	for _, kv := range environ {
+		name, _, _ := strings.Cut(kv, "=")
+		if !drop[name] {
+			out = append(out, kv)
+		}
+	}
+	for _, v := range set {
+		out = append(out, v.Name+"="+v.Value)
+	}
+	return out
 }
 
 // ProfileOnlyScript exports AWS_PROFILE, the region vars and
