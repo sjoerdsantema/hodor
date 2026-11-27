@@ -28,6 +28,7 @@ var (
 	assumeUnset       bool
 	assumeRegion      string
 	assumeProfileOnly bool
+	assumeConsole     bool
 )
 
 var rootCmd = &cobra.Command{
@@ -43,6 +44,8 @@ With the shell wrapper installed (add this line to ~/.zshrc, or
   lieuwe             pick a profile from a searchable list, then assume it
   lieuwe <profile>   export role credentials for <profile> into this shell
                      (an inexact name opens the list filtered on it)
+  lieuwe <profile> -c
+                     open the AWS console as <profile> in the browser
   lieuwe -u          remove them again`,
 	Args:         cobra.MaximumNArgs(1),
 	SilenceUsage: true,
@@ -62,6 +65,7 @@ func init() {
 	f.BoolVarP(&assumeUnset, "unset", "u", false, "remove lieuwe's AWS variables from the current shell")
 	f.StringVarP(&assumeRegion, "region", "r", "", "region to export (default: the profile's region, else its SSO region)")
 	f.BoolVar(&assumeProfileOnly, "profile-only", false, "export only AWS_PROFILE and the region; SDKs then refresh credentials from the SSO token themselves")
+	f.BoolVarP(&assumeConsole, "console", "c", false, "open the AWS console for the profile in the browser instead of exporting credentials")
 }
 
 // Execute runs the root command and exits non-zero on error.
@@ -90,7 +94,12 @@ type exitCode int
 func (c exitCode) Error() string { return fmt.Sprintf("exit status %d", int(c)) }
 
 func runAssume(cmd *cobra.Command, args []string) error {
-	if os.Getenv(shellEnv) != "1" {
+	if assumeConsole && (assumeUnset || assumeProfileOnly) {
+		return errors.New("--console cannot be combined with --unset or --profile-only")
+	}
+	// Opening the console does not change the shell, so it works without
+	// the wrapper too.
+	if !assumeConsole && os.Getenv(shellEnv) != "1" {
 		fmt.Fprint(os.Stderr, `lieuwe: changing the environment of your shell needs the lieuwe shell function.
 Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and open a new terminal:
 
@@ -114,52 +123,15 @@ Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and op
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	interactive := picker.Available()
-	if len(args) == 0 && !interactive {
-		fmt.Fprint(os.Stderr, cmd.UsageString())
-		cmd.SilenceErrors = true
-		return errSilent
+	p, err := selectProfile(ctx, cmd, args)
+	if err != nil {
+		return err
 	}
 
-	configPath := paths.AWSConfigFile()
-	var p awsconfig.Profile
-	if len(args) == 1 {
-		found, err := awsconfig.Find(configPath, args[0])
-		if err != nil && (!errors.Is(err, awsconfig.ErrProfileNotFound) || !interactive) {
-			return err
-		}
-		p = found
-	}
-	if p.Name == "" {
-		query := ""
-		if len(args) == 1 {
-			query = args[0]
-		}
-		profiles, err := awsconfig.Load(configPath)
-		if err != nil {
-			return err
-		}
-		name, err := picker.Pick(ctx, profiles, picker.Options{Preselect: state.LastProfile(), Query: query})
-		if errors.Is(err, picker.ErrCancelled) {
-			cmd.SilenceErrors = true
-			return exitCode(130)
-		}
-		if err != nil {
-			return err
-		}
-		found, ok := awsconfig.Lookup(profiles, name)
-		if !ok {
-			return fmt.Errorf("%w %q", awsconfig.ErrProfileNotFound, name)
-		}
-		p = found
-	}
-
-	region := assumeRegion
-	if region == "" {
-		region = p.Region
-	}
-	if region == "" {
-		region = p.SSORegion
+	region := profileRegion(assumeRegion, p)
+	if assumeConsole {
+		// Nothing goes to stdout, so the wrapper evals nothing.
+		return openConsole(ctx, p, region, "", false)
 	}
 	regionLabel := region
 	if regionLabel == "" {
@@ -196,6 +168,61 @@ Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and op
 		p.Name, p.RoleName, p.AccountID, regionLabel, c.Expiration.Local().Format("15:04"))
 	rememberProfile(p.Name)
 	return nil
+}
+
+// selectProfile resolves the profile argument, opening the picker when no
+// profile is given (or it does not match exactly) and a terminal is
+// available. Shared by the assume path and `lieuwe console`.
+func selectProfile(ctx context.Context, cmd *cobra.Command, args []string) (awsconfig.Profile, error) {
+	interactive := picker.Available()
+	if len(args) == 0 && !interactive {
+		fmt.Fprint(os.Stderr, cmd.UsageString())
+		cmd.SilenceErrors = true
+		return awsconfig.Profile{}, errSilent
+	}
+
+	configPath := paths.AWSConfigFile()
+	query := ""
+	if len(args) == 1 {
+		query = args[0]
+		p, err := awsconfig.Find(configPath, args[0])
+		if err == nil {
+			return p, nil
+		}
+		if !errors.Is(err, awsconfig.ErrProfileNotFound) || !interactive {
+			return awsconfig.Profile{}, err
+		}
+	}
+
+	profiles, err := awsconfig.Load(configPath)
+	if err != nil {
+		return awsconfig.Profile{}, err
+	}
+	name, err := picker.Pick(ctx, profiles, picker.Options{Preselect: state.LastProfile(), Query: query})
+	if errors.Is(err, picker.ErrCancelled) {
+		cmd.SilenceErrors = true
+		return awsconfig.Profile{}, exitCode(130)
+	}
+	if err != nil {
+		return awsconfig.Profile{}, err
+	}
+	p, ok := awsconfig.Lookup(profiles, name)
+	if !ok {
+		return awsconfig.Profile{}, fmt.Errorf("%w %q", awsconfig.ErrProfileNotFound, name)
+	}
+	return p, nil
+}
+
+// profileRegion picks the region: flag > profile region > SSO region. It
+// never falls back to a hardcoded default.
+func profileRegion(flag string, p awsconfig.Profile) string {
+	if flag != "" {
+		return flag
+	}
+	if p.Region != "" {
+		return p.Region
+	}
+	return p.SSORegion
 }
 
 // rememberProfile records the last assumed profile for the picker. Failing
