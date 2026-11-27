@@ -1,0 +1,52 @@
+# Fictional AWS config used to verify lieuwe. All values are fake.
+
+[default]
+region = eu-west-1
+output = json
+
+[sso-session acme]
+sso_start_url = https://acme-example.awsapps.com/start/
+sso_region = eu-central-1
+sso_registration_scopes = sso:account:access
+
+# sso-session style profiles (names with / and .)
+[profile acme-dev/AdminAccess-111111111111]
+sso_session = acme
+sso_account_id = 111111111111
+sso_role_name = AdminAccess
+region = eu-central-1
+
+[profile acme-prod/ReadOnly-222222222222]
+sso_session = acme
+sso_account_id = 222222222222
+sso_role_name = ReadOnly
+region = eu-west-1
+
+[profile acme-sandbox.PowerUser.333333333333]
+sso_session = acme
+sso_account_id = 333333333333
+sso_role_name = PowerUser
+
+# legacy inline SSO profile
+[profile legacy-shared.Billing.444444444444]
+sso_start_url = https://legacy-example.awsapps.com/start
+sso_region = us-east-1
+sso_account_name = legacy-shared
+sso_account_id = 444444444444
+sso_role_name = Billing
+region = us-east-1
+output = json
+
+# non-SSO profiles (skipped)
+[profile static-keys]
+region = eu-west-1
+
+[profile assume-from-dev]
+role_arn = arn:aws:iam::555555555555:role/Deployer
+source_profile = acme-dev/AdminAccess-111111111111
+
+# references an sso-session that does not exist (skipped)
+[profile broken-session]
+sso_session = nope
+sso_account_id = 666666666666
+sso_role_name = AdminAccess

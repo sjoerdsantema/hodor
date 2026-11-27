@@ -1,0 +1,151 @@
+// Package awsconfig reads AWS IAM Identity Center (SSO) profiles from the
+// AWS shared config file (~/.aws/config).
+package awsconfig
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"sort"
+	"strings"
+
+	"gopkg.in/ini.v1"
+)
+
+// Profile is an SSO profile with its sso-session (if any) resolved, so that
+// sso-session based and legacy inline profiles look the same to callers.
+type Profile struct {
+	Name           string
+	StartURL       string
+	SSORegion      string
+	AccountID      string
+	AccountName    string
+	RoleName       string
+	Region         string
+	SSOSessionName string
+	Scopes         []string
+}
+
+// ErrProfileNotFound is returned (wrapped) by Find for unknown profile names.
+var ErrProfileNotFound = errors.New("unknown profile")
+
+// Load parses the AWS config file at path and returns all SSO profiles
+// sorted by name. Non-SSO profiles, and SSO profiles that are incomplete
+// (no account id or role name, or a reference to a missing sso-session),
+// are skipped.
+func Load(path string) ([]Profile, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("AWS config file not found: %s (set AWS_CONFIG_FILE to use another file)", path)
+		}
+		return nil, fmt.Errorf("reading AWS config file: %w", err)
+	}
+
+	f, err := ini.LoadSources(ini.LoadOptions{
+		KeyValueDelimiters:      "=",
+		SkipUnrecognizableLines: true,
+		IgnoreInlineComment:     true,
+	}, data)
+	if err != nil {
+		return nil, fmt.Errorf("parsing AWS config file %s: %w", path, err)
+	}
+
+	sessions := map[string]*ini.Section{}
+	var profileSections []*ini.Section
+	for _, s := range f.Sections() {
+		name := s.Name()
+		switch {
+		case name == "default":
+			profileSections = append(profileSections, s)
+		case hasPrefixWord(name, "profile"):
+			profileSections = append(profileSections, s)
+		case hasPrefixWord(name, "sso-session"):
+			sessions[strings.TrimSpace(strings.TrimPrefix(name, "sso-session"))] = s
+		}
+	}
+
+	var profiles []Profile
+	for _, s := range profileSections {
+		name := s.Name()
+		if name != "default" {
+			name = strings.TrimSpace(strings.TrimPrefix(name, "profile"))
+		}
+		p := Profile{
+			Name:        name,
+			AccountID:   val(s, "sso_account_id"),
+			AccountName: val(s, "sso_account_name"),
+			RoleName:    val(s, "sso_role_name"),
+			Region:      val(s, "region"),
+		}
+		if sessName := val(s, "sso_session"); sessName != "" {
+			sess, ok := sessions[sessName]
+			if !ok {
+				continue
+			}
+			p.SSOSessionName = sessName
+			p.StartURL = val(sess, "sso_start_url")
+			p.SSORegion = val(sess, "sso_region")
+			p.Scopes = splitScopes(val(sess, "sso_registration_scopes"))
+		} else {
+			p.StartURL = val(s, "sso_start_url")
+			p.SSORegion = val(s, "sso_region")
+		}
+		if p.StartURL == "" || p.SSORegion == "" || p.AccountID == "" || p.RoleName == "" {
+			continue
+		}
+		profiles = append(profiles, p)
+	}
+
+	sort.Slice(profiles, func(i, j int) bool { return profiles[i].Name < profiles[j].Name })
+	return profiles, nil
+}
+
+// Find loads the config file at path and returns the profile with exactly
+// the given name. Unknown names yield an error wrapping ErrProfileNotFound.
+func Find(path, name string) (Profile, error) {
+	profiles, err := Load(path)
+	if err != nil {
+		return Profile{}, err
+	}
+	if p, ok := Lookup(profiles, name); ok {
+		return p, nil
+	}
+	return Profile{}, fmt.Errorf("%w %q in %s", ErrProfileNotFound, name, path)
+}
+
+// Lookup returns the profile with exactly the given name from profiles.
+func Lookup(profiles []Profile, name string) (Profile, bool) {
+	for _, p := range profiles {
+		if p.Name == name {
+			return p, true
+		}
+	}
+	return Profile{}, false
+}
+
+func hasPrefixWord(name, word string) bool {
+	if !strings.HasPrefix(name, word) {
+		return false
+	}
+	rest := name[len(word):]
+	return len(rest) > 1 && (rest[0] == ' ' || rest[0] == '\t')
+}
+
+func val(s *ini.Section, key string) string {
+	if !s.HasKey(key) {
+		return ""
+	}
+	return strings.TrimSpace(s.Key(key).String())
+}
+
+func splitScopes(v string) []string {
+	var out []string
+	for _, sc := range strings.Split(v, ",") {
+		if sc = strings.TrimSpace(sc); sc != "" {
+			out = append(out, sc)
+		}
+	}
+	return out
+}
