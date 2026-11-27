@@ -35,21 +35,9 @@ var ErrProfileNotFound = errors.New("unknown profile")
 // (no account id or role name, or a reference to a missing sso-session),
 // are skipped.
 func Load(path string) ([]Profile, error) {
-	data, err := os.ReadFile(path)
+	f, err := parse(path)
 	if err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("AWS config file not found: %s (set AWS_CONFIG_FILE to use another file)", path)
-		}
-		return nil, fmt.Errorf("reading AWS config file: %w", err)
-	}
-
-	f, err := ini.LoadSources(ini.LoadOptions{
-		KeyValueDelimiters:      "=",
-		SkipUnrecognizableLines: true,
-		IgnoreInlineComment:     true,
-	}, data)
-	if err != nil {
-		return nil, fmt.Errorf("parsing AWS config file %s: %w", path, err)
+		return nil, err
 	}
 
 	sessions := map[string]*ini.Section{}
@@ -102,6 +90,41 @@ func Load(path string) ([]Profile, error) {
 	return profiles, nil
 }
 
+// Session is an [sso-session NAME] section of the AWS config file.
+type Session struct {
+	Name      string
+	StartURL  string
+	SSORegion string
+	Scopes    []string
+}
+
+// LoadSessions parses the AWS config file at path and returns all complete
+// sso-session sections (with start URL and sso region) sorted by name.
+func LoadSessions(path string) ([]Session, error) {
+	f, err := parse(path)
+	if err != nil {
+		return nil, err
+	}
+	var sessions []Session
+	for _, s := range f.Sections() {
+		if !hasPrefixWord(s.Name(), "sso-session") {
+			continue
+		}
+		sess := Session{
+			Name:      strings.TrimSpace(strings.TrimPrefix(s.Name(), "sso-session")),
+			StartURL:  val(s, "sso_start_url"),
+			SSORegion: val(s, "sso_region"),
+			Scopes:    splitScopes(val(s, "sso_registration_scopes")),
+		}
+		if sess.StartURL == "" || sess.SSORegion == "" {
+			continue
+		}
+		sessions = append(sessions, sess)
+	}
+	sort.Slice(sessions, func(i, j int) bool { return sessions[i].Name < sessions[j].Name })
+	return sessions, nil
+}
+
 // Find loads the config file at path and returns the profile with exactly
 // the given name. Unknown names yield an error wrapping ErrProfileNotFound.
 func Find(path, name string) (Profile, error) {
@@ -123,6 +146,25 @@ func Lookup(profiles []Profile, name string) (Profile, bool) {
 		}
 	}
 	return Profile{}, false
+}
+
+func parse(path string) (*ini.File, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("AWS config file not found: %s (set AWS_CONFIG_FILE to use another file)", path)
+		}
+		return nil, fmt.Errorf("reading AWS config file: %w", err)
+	}
+	f, err := ini.LoadSources(ini.LoadOptions{
+		KeyValueDelimiters:      "=",
+		SkipUnrecognizableLines: true,
+		IgnoreInlineComment:     true,
+	}, data)
+	if err != nil {
+		return nil, fmt.Errorf("parsing AWS config file %s: %w", path, err)
+	}
+	return f, nil
 }
 
 func hasPrefixWord(name, word string) bool {

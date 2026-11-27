@@ -1,0 +1,121 @@
+package cmd
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/signal"
+	"strings"
+
+	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
+	"github.com/sjoerdsantema/lieuwe/internal/paths"
+	"github.com/sjoerdsantema/lieuwe/internal/ssotoken"
+	"github.com/spf13/cobra"
+)
+
+var (
+	loginSession   string
+	loginProfile   string
+	loginNoBrowser bool
+)
+
+var loginCmd = &cobra.Command{
+	Use:   "login",
+	Short: "Sign in to the AWS SSO portal and cache the token (shared with the AWS CLI)",
+	Long: `Sign in to an AWS IAM Identity Center (SSO) portal using the device
+authorization flow and cache the SSO token in the AWS CLI v2 token cache
+(~/.aws/sso/cache), so lieuwe and the AWS CLI share the same session.
+
+Without flags lieuwe logs in to the only sso-session in the AWS config file
+(or the only legacy start URL when there are no sso-sessions).`,
+	Args: cobra.NoArgs,
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if loginSession != "" && loginProfile != "" {
+			return fmt.Errorf("use either --session or --profile, not both")
+		}
+		target, err := loginTarget(paths.AWSConfigFile())
+		if err != nil {
+			return err
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		_, err = ssotoken.Login(ctx, target, ssotoken.LoginOptions{
+			NoBrowser: loginNoBrowser,
+			Out:       os.Stderr,
+		})
+		if ctx.Err() != nil {
+			return fmt.Errorf("login cancelled")
+		}
+		return err
+	},
+}
+
+// loginTarget resolves the SSO portal to log in to from the flags and the
+// AWS config file.
+func loginTarget(configPath string) (ssotoken.Target, error) {
+	if loginProfile != "" {
+		p, err := awsconfig.Find(configPath, loginProfile)
+		if err != nil {
+			return ssotoken.Target{}, err
+		}
+		return ssotoken.TargetForProfile(p), nil
+	}
+
+	sessions, err := awsconfig.LoadSessions(configPath)
+	if err != nil {
+		return ssotoken.Target{}, err
+	}
+	if loginSession != "" {
+		for _, s := range sessions {
+			if s.Name == loginSession {
+				return ssotoken.TargetForSession(s), nil
+			}
+		}
+		return ssotoken.Target{}, fmt.Errorf("unknown sso-session %q in %s%s", loginSession, configPath, sessionList(sessions))
+	}
+	if len(sessions) == 1 {
+		return ssotoken.TargetForSession(sessions[0]), nil
+	}
+	if len(sessions) > 1 {
+		return ssotoken.Target{}, fmt.Errorf("multiple sso-sessions in %s; choose one with --session%s", configPath, sessionList(sessions))
+	}
+
+	// No sso-sessions: fall back to a single legacy start URL.
+	profiles, err := awsconfig.Load(configPath)
+	if err != nil {
+		return ssotoken.Target{}, err
+	}
+	targets := map[string]ssotoken.Target{}
+	for _, p := range profiles {
+		if p.SSOSessionName == "" {
+			targets[p.StartURL] = ssotoken.TargetForProfile(p)
+		}
+	}
+	switch len(targets) {
+	case 0:
+		return ssotoken.Target{}, fmt.Errorf("no SSO sessions or SSO profiles found in %s", configPath)
+	case 1:
+		for _, t := range targets {
+			return t, nil
+		}
+	}
+	return ssotoken.Target{}, fmt.Errorf("multiple SSO start URLs in %s; choose one with --profile", configPath)
+}
+
+func sessionList(sessions []awsconfig.Session) string {
+	if len(sessions) == 0 {
+		return ""
+	}
+	names := make([]string, len(sessions))
+	for i, s := range sessions {
+		names[i] = s.Name
+	}
+	return " (available: " + strings.Join(names, ", ") + ")"
+}
+
+func init() {
+	loginCmd.Flags().StringVar(&loginSession, "session", "", "name of the [sso-session NAME] to log in to")
+	loginCmd.Flags().StringVar(&loginProfile, "profile", "", "log in to the SSO portal of this profile")
+	loginCmd.Flags().BoolVar(&loginNoBrowser, "no-browser", false, "print the verification URL to stderr instead of opening a browser")
+	rootCmd.AddCommand(loginCmd)
+}
