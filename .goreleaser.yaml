@@ -1,0 +1,89 @@
+# GoReleaser config for lieuwe (macOS only).
+# Snapshot build: make snapshot. Real release: make release (see RELEASING.md).
+version: 2
+
+project_name: lieuwe
+
+builds:
+  - id: lieuwe
+    main: .
+    binary: lieuwe
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/sjoerdsantema/lieuwe/internal/buildinfo.Version={{ .Version }}
+      - -X github.com/sjoerdsantema/lieuwe/internal/buildinfo.Commit={{ .ShortCommit }}
+      - -X github.com/sjoerdsantema/lieuwe/internal/buildinfo.Date={{ .Date }}
+
+archives:
+  - id: lieuwe
+    ids:
+      - lieuwe
+    formats:
+      - tar.gz
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+
+checksum:
+  name_template: checksums.txt
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"
+
+changelog:
+  use: git
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^chore:"
+
+release:
+  github:
+    owner: sjoerdsantema
+    name: lieuwe
+
+# Homebrew: `brews` (formulas) is deprecated in GoReleaser v2.10+, so lieuwe is
+# published as a cask. Users install it with `brew install sjoerdsantema/tap/lieuwe`.
+homebrew_casks:
+  - name: lieuwe
+    ids:
+      - lieuwe
+    binaries:
+      - lieuwe
+    repository:
+      owner: sjoerdsantema
+      name: homebrew-tap
+      branch: main
+      token: "{{ .Env.HOMEBREW_TAP_GITHUB_TOKEN }}"
+    directory: Casks
+    homepage: https://github.com/sjoerdsantema/lieuwe
+    description: Assume AWS IAM Identity Center (SSO) roles
+    commit_author:
+      name: goreleaserbot
+      email: bot@goreleaser.com
+    commit_msg_template: "Brew cask update for {{ .ProjectName }} version {{ .Tag }}"
+    caveats: |
+      lieuwe needs a small shell function to change your environment.
+      Add this line to ~/.zshrc (or use `lieuwe init bash` in ~/.bash_profile):
+
+        eval "$(command lieuwe init zsh)"
+
+      Then open a new shell and run:
+
+        lieuwe login
+    hooks:
+      post:
+        # The binary is not notarized; drop the quarantine flag so Gatekeeper
+        # does not block it on first run.
+        install_steps: |
+          if OS.mac? && system_command("/usr/bin/xattr", args: ["-h"]).exit_status == 0
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/lieuwe"]
+          end
