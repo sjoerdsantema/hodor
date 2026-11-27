@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/sjoerdsantema/lieuwe/internal/paths"
 	"github.com/zalando/go-keyring"
@@ -26,7 +27,12 @@ type Store interface {
 	// Load returns the cached credentials. ok is false when nothing is cached.
 	Load(profile string) (c Credentials, ok bool, err error)
 	Save(profile string, c Credentials) error
-	Delete(profile string) error
+	// Delete removes the cached entry. existed is false when nothing was
+	// cached; that is not an error.
+	Delete(profile string) (existed bool, err error)
+	// deleteRest removes every remaining entry of the backend and returns
+	// how many it could count (the Keychain sweep cannot count).
+	deleteRest() (int, error)
 }
 
 // NewStore returns the store selected by LIEUWE_CREDS_BACKEND.
@@ -66,12 +72,24 @@ func (keychainStore) Save(profile string, c Credentials) error {
 	return nil
 }
 
-func (keychainStore) Delete(profile string) error {
+func (keychainStore) Delete(profile string) (bool, error) {
 	err := keyring.Delete(KeychainService, profile)
-	if err != nil && !errors.Is(err, keyring.ErrNotFound) {
-		return fmt.Errorf("deleting credentials from Keychain: %w", err)
+	if errors.Is(err, keyring.ErrNotFound) {
+		return false, nil
 	}
-	return nil
+	if err != nil {
+		return false, fmt.Errorf("deleting credentials from Keychain: %w", err)
+	}
+	return true, nil
+}
+
+// deleteRest removes all items under KeychainService (go-keyring loops
+// `security delete-generic-password -s lieuwe` until none is left).
+func (keychainStore) deleteRest() (int, error) {
+	if err := keyring.DeleteAll(KeychainService); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		return 0, fmt.Errorf("deleting credentials from Keychain: %w", err)
+	}
+	return 0, nil
 }
 
 type fileStore struct{ dir string }
@@ -128,10 +146,75 @@ func (s fileStore) Save(profile string, c Credentials) error {
 	return os.Rename(tmp, s.path(profile))
 }
 
-func (s fileStore) Delete(profile string) error {
+func (s fileStore) Delete(profile string) (bool, error) {
 	err := os.Remove(s.path(profile))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
 	}
-	return nil
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// deleteRest removes every *.json entry (and leftover temp files) in the
+// cache dir. Only files in that lieuwe-owned dir are touched.
+func (s fileStore) deleteRest() (int, error) {
+	entries, err := os.ReadDir(s.dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, e := range entries {
+		name := e.Name()
+		isEntry := filepath.Ext(name) == ".json"
+		if e.IsDir() || !(isEntry || strings.HasPrefix(name, ".creds-")) {
+			continue
+		}
+		if err := os.Remove(filepath.Join(s.dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return n, err
+		}
+		if isEntry {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// ClearCache deletes the cached role credentials of the named profiles from
+// the active credential store and returns how many entries were removed.
+// Profiles without a cached entry are skipped silently.
+func ClearCache(profileNames []string) (int, error) {
+	return clearCache(NewStore(), profileNames)
+}
+
+// ClearAll deletes every lieuwe role credential from the active store: first
+// the entries of knownProfiles (counted), then everything else the backend
+// holds (all files in the cache dir, or all Keychain items under service
+// `lieuwe`). It returns the number of entries it could count.
+func ClearAll(knownProfiles []string) (int, error) {
+	store := NewStore()
+	n, err := clearCache(store, knownProfiles)
+	if err != nil {
+		return n, err
+	}
+	m, err := store.deleteRest()
+	return n + m, err
+}
+
+func clearCache(store Store, profileNames []string) (int, error) {
+	n := 0
+	for _, name := range profileNames {
+		existed, err := store.Delete(name)
+		if err != nil {
+			return n, err
+		}
+		if existed {
+			n++
+		}
+	}
+	return n, nil
 }

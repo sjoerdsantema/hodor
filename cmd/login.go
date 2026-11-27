@@ -53,6 +53,14 @@ Without flags lieuwe logs in to the only sso-session in the AWS config file
 // loginTarget resolves the SSO portal to log in to from the flags and the
 // AWS config file.
 func loginTarget(configPath string) (ssotoken.Target, error) {
+	return resolveTarget(configPath, loginSession, loginProfile)
+}
+
+// resolveTarget picks an SSO portal: the profile's (--profile) > the named
+// sso-session (--session) > the only sso-session in the config > the only
+// legacy start URL. Shared by login and logout.
+func resolveTarget(configPath, session, profile string) (ssotoken.Target, error) {
+	loginSession, loginProfile := session, profile
 	if loginProfile != "" {
 		p, err := awsconfig.Find(configPath, loginProfile)
 		if err != nil {
