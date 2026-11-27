@@ -4,6 +4,7 @@ go 1.27.4
 
 require (
 	github.com/aws/aws-sdk-go-v2 v1.48.1
+	github.com/aws/aws-sdk-go-v2/service/sso v1.39.6
 	github.com/aws/aws-sdk-go-v2/service/ssooidc v1.44.6
 	github.com/spf13/cobra v1.10.2
 	gopkg.in/ini.v1 v1.68.0

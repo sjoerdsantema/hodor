@@ -14,9 +14,10 @@ var rootCmd = &cobra.Command{
 }
 
 func init() {
-	// Human-facing output (help, errors) goes to stderr; stdout is reserved
-	// for machine-consumable output such as shell exports and JSON.
-	rootCmd.SetOut(os.Stderr)
+	// Explicitly requested help (--help, `lieuwe help`) goes to stdout so it
+	// can be piped to grep/less. Errors and usage-on-error go to stderr;
+	// stdout is otherwise reserved for machine-consumable output.
+	rootCmd.SetOut(os.Stdout)
 	rootCmd.SetErr(os.Stderr)
 }
 
