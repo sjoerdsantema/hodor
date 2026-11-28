@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"text/tabwriter"
 
 	"github.com/sjoerdsantema/hodor/internal/awsconfig"
 	"github.com/sjoerdsantema/hodor/internal/browser"
@@ -21,6 +22,8 @@ var (
 	consoleService string
 	consoleRegion  string
 	consoleURL     bool
+
+	consoleListServices bool
 )
 
 var consoleCmd = &cobra.Command{
@@ -28,6 +31,10 @@ var consoleCmd = &cobra.Command{
 	Short: "Open the AWS console signed in as a profile's role",
 	Long: `Open the AWS web console in the browser, signed in as the role of an SSO
 profile, using the AWS federation sign-in endpoint.
+
+-s/--service opens a specific console: a shorthand such as s3, ddb, kms,
+vpc, iam, logs, cfn or ssm ("hodor console --list-services" shows them
+all), or any console path name (the part after console.aws.amazon.com/).
 
 Without a profile (or with an inexact name) a searchable profile list is
 shown. The region is --region, else the profile's region, else the
@@ -40,12 +47,16 @@ The browser is --browser, else the browser setting, else the system default.
 a separate user-data dir per profile, so consoles of different accounts can
 be signed in side by side.`,
 	Example: `  hodor console acme-dev/AdminAccess-111111111111
+  hodor console acme-dev -s ddb
   hodor console acme-dev --service s3 --region eu-west-1
   hodor console acme-dev --browser chrome --isolate
   hodor console acme-dev --url | pbcopy`,
 	Args:              cobra.MaximumNArgs(1),
 	ValidArgsFunction: completeProfiles,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if consoleListServices {
+			return printServices()
+		}
 		b, isolate, err := browserChoice(cmd.Flags())
 		if err != nil {
 			return err
@@ -108,8 +119,9 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 	if err != nil {
 		return err
 	}
-	if service == "" {
-		service = console.DefaultService
+	label := service
+	if svc, ok := console.ResolveService(service); ok {
+		label = svc.Name
 	}
 	if printURL {
 		if _, err := fmt.Fprintln(os.Stdout, loginURL); err != nil {
@@ -134,7 +146,7 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 			}
 		}
 		fmt.Fprintf(os.Stderr, "[%s] opened the %s console as %s in %s (%s)%s%s\n",
-			ui.Profile(p.Name), ui.Info(service), ui.Bold(p.RoleName), ui.Bold(p.AccountID), ui.Info(region), where,
+			ui.Profile(p.Name), ui.Info(label), ui.Bold(p.RoleName), ui.Bold(p.AccountID), ui.Info(region), where,
 			ui.Wink(ui.EventConsole))
 	}
 	rememberProfile(p.Name)
@@ -143,9 +155,36 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 
 func init() {
 	f := consoleCmd.Flags()
-	f.StringVar(&consoleService, "service", "", "console service to open, e.g. s3, ec2, cloudwatch (default: the console home)")
+	addServiceFlag(consoleCmd, &consoleService)
 	f.StringVarP(&consoleRegion, "region", "r", "", "console region (default: the profile's region, else the default_region setting, else its SSO region)")
 	f.BoolVar(&consoleURL, "url", false, "print the sign-in URL to stdout instead of opening the browser (it contains a sign-in token)")
+	f.BoolVar(&consoleListServices, "list-services", false, "list the --service shorthands and exit")
 	addBrowserFlags(f)
 	rootCmd.AddCommand(consoleCmd)
+}
+
+// addServiceFlag adds -s/--service to cmd, with shell completion of the
+// known shorthands. Shared by `hodor console` and the root -c path.
+func addServiceFlag(cmd *cobra.Command, target *string) {
+	cmd.Flags().StringVarP(target, "service", "s", "", "console to open: a shorthand such as s3, ddb, kms, vpc (see \"hodor console --list-services\"), or a console path name (default: the console home)")
+	_ = cmd.RegisterFlagCompletionFunc("service", func(_ *cobra.Command, _ []string, toComplete string) ([]string, cobra.ShellCompDirective) {
+		var out []string
+		for _, n := range console.ServiceNames() {
+			if strings.HasPrefix(n, strings.ToLower(toComplete)) {
+				s, _ := console.Lookup(n)
+				out = append(out, n+"\t"+s.Name)
+			}
+		}
+		return out, cobra.ShellCompDirectiveNoFileComp
+	})
+}
+
+// printServices lists the --service shorthands on stdout.
+func printServices() error {
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	for _, n := range console.ServiceNames() {
+		s, _ := console.Lookup(n)
+		fmt.Fprintf(w, "%s\t%s\n", n, s.Name)
+	}
+	return w.Flush()
 }

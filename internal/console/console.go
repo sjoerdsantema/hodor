@@ -44,13 +44,13 @@ var (
 
 // BuildDestination returns the console URL for service in region, e.g.
 // https://eu-central-1.console.aws.amazon.com/s3/home?region=eu-central-1.
-// An empty service means the console home page.
+// service is a shorthand (s3, ddb, kms, vpc, ...; see ResolveService) or a
+// console path name. An empty service means the console home page. Global
+// consoles (iam, route53, ...) use console.aws.amazon.com.
 func BuildDestination(region, service string) (string, error) {
-	if service == "" {
-		service = DefaultService
-	}
-	if !serviceRe.MatchString(service) {
-		return "", fmt.Errorf("invalid service %q (use the console path name, e.g. s3, ec2, cloudwatch)", service)
+	s, ok := ResolveService(service)
+	if !ok {
+		return "", fmt.Errorf("invalid service %q (use a shorthand such as s3, ddb, kms, vpc, or the console path name)", service)
 	}
 	if region == "" {
 		return "", errors.New("no region: pass --region or set region in the profile")
@@ -58,8 +58,16 @@ func BuildDestination(region, service string) (string, error) {
 	if !regionRe.MatchString(region) {
 		return "", fmt.Errorf("invalid region %q", region)
 	}
+	host := region + ".console.aws.amazon.com"
+	if s.Global {
+		host = "console.aws.amazon.com"
+	}
 	q := url.Values{"region": {region}}
-	return fmt.Sprintf("https://%s.console.aws.amazon.com/%s/home?%s", region, service, q.Encode()), nil
+	dest := fmt.Sprintf("https://%s/%s?%s", host, s.Path, q.Encode())
+	if s.Fragment != "" {
+		dest += "#" + s.Fragment
+	}
+	return dest, nil
 }
 
 // BuildSigninTokenURL returns the getSigninToken request URL. It contains

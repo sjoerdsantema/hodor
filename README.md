@@ -242,9 +242,33 @@ Open the AWS web console in the browser, signed in as the profile's role, throug
 federation sign-in endpoint. Works without the shell wrapper. `hodor <profile> -c` does the
 same thing.
 
+`-s`/`--service` takes a shorthand (case-insensitive) or a console path name. Unknown names are
+passed through as `<name>/home`, so consoles without a shorthand still work. On the root command
+`-s` implies `-c`, so `hodor dev -s vpc` opens the VPC console. TAB completes the shorthands.
+
+| Shorthand | Console | Shorthand | Console |
+| --- | --- | --- | --- |
+| `ec2` | EC2 | `iam` | IAM (global) |
+| `s3` | S3 | `kms` | KMS |
+| `ddb`, `dynamodb` | DynamoDB | `secrets` | Secrets Manager |
+| `vpc` | VPC | `sso` | IAM Identity Center |
+| `tgw` | VPC transit gateways | `gd`, `guardduty` | GuardDuty |
+| `sg` | EC2 security groups | `sh`, `securityhub` | Security Hub |
+| `elb`, `alb` | EC2 load balancers | `cw`, `cloudwatch` | CloudWatch |
+| `asg` | EC2 Auto Scaling groups | `logs` | CloudWatch Logs |
+| `lambda` | Lambda | `cfn` | CloudFormation |
+| `ecs`, `ecr`, `eks` | containers | `ct`, `cloudtrail` | CloudTrail |
+| `rds` | RDS | `ssm` | Systems Manager |
+| `r53`, `route53` | Route 53 (global) | `org` | Organizations (global) |
+| `cf`, `cloudfront` | CloudFront (global) | `billing`, `ce` | Billing, Cost Explorer (global) |
+| `sqs`, `sns`, `sfn`, `events` | messaging, Step Functions, EventBridge | `apigw`, `acm`, `waf` | API Gateway, ACM, WAF |
+
+`hodor console --list-services` prints the full list.
+
 | Flag | Meaning |
 | --- | --- |
-| `--service NAME` | console service to open, e.g. `s3`, `ec2`, `cloudwatch` (default: console home) |
+| `-s`, `--service NAME` | console to open: a shorthand such as `s3`, `ddb`, `kms`, `vpc`, `iam`, `logs`, `cfn`, `ssm`, or any console path name (default: console home) |
+| `--list-services` | list all `--service` shorthands and exit |
 | `-r`, `--region REGION` | console region |
 | `--browser NAME` | `default`, `chrome`, `brave`, `edge`, `arc`, `firefox`, `safari` (default: the `browser` setting, else the system default) |
 | `--isolate` | separate browser profile per hodor profile (chrome, brave, edge), so consoles of different accounts can be signed in side by side |
@@ -252,7 +276,9 @@ same thing.
 
 ```sh
 hodor console example-dev/ReadOnly-111111111111
+hodor console dev -s ddb
 hodor console dev --service s3 --region eu-west-1
+hodor dev -s kms                       # same as: hodor console dev -s kms
 hodor console dev --browser chrome --isolate
 ```
 

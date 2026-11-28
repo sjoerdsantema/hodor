@@ -32,6 +32,7 @@ var (
 	assumeRegion      string
 	assumeProfileOnly bool
 	assumeConsole     bool
+	assumeService     string
 )
 
 var rootCmd = &cobra.Command{
@@ -51,6 +52,9 @@ With the shell wrapper installed (add this line to ~/.zshrc, or
                      opens the list filtered on it)
   hodor <profile> -c
                      open the AWS console as <profile> in the browser
+  hodor <profile> -s ddb
+                     open a specific console (s3, ddb, kms, vpc, ...);
+                     implies -c, see "hodor console --list-services"
   hodor -u          remove them again`,
 	Args:              cobra.MaximumNArgs(1),
 	ValidArgsFunction: completeProfiles,
@@ -73,6 +77,7 @@ func init() {
 	f.StringVarP(&assumeRegion, "region", "r", "", "region to export (default: the profile's region, else the default_region setting, else its SSO region)")
 	f.BoolVar(&assumeProfileOnly, "profile-only", false, "export only AWS_PROFILE and the region; SDKs then refresh credentials from the SSO token themselves")
 	f.BoolVarP(&assumeConsole, "console", "c", false, "open the AWS console for the profile in the browser instead of exporting credentials")
+	addServiceFlag(rootCmd, &assumeService)
 	addBrowserFlags(f)
 }
 
@@ -136,11 +141,15 @@ type exitCode int
 func (c exitCode) Error() string { return fmt.Sprintf("exit status %d", int(c)) }
 
 func runAssume(cmd *cobra.Command, args []string) error {
+	if cmd.Flags().Changed("service") {
+		// A service only makes sense in the console.
+		assumeConsole = true
+	}
 	if assumeConsole && (assumeUnset || assumeProfileOnly) {
-		return errors.New("--console cannot be combined with --unset or --profile-only")
+		return errors.New("--console/--service cannot be combined with --unset or --profile-only")
 	}
 	if !assumeConsole && (cmd.Flags().Changed("browser") || cmd.Flags().Changed("isolate")) {
-		return errors.New("--browser and --isolate need --console")
+		return errors.New("--browser and --isolate need --console or --service")
 	}
 	browserName, isolate := browser.Default, false
 	if assumeConsole {
@@ -183,7 +192,7 @@ Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and op
 	region := profileRegion(assumeRegion, p)
 	if assumeConsole {
 		// Nothing goes to stdout, so the wrapper evals nothing.
-		return openConsole(ctx, p, region, "", false, browserName, isolate)
+		return openConsole(ctx, p, region, assumeService, false, browserName, isolate)
 	}
 	regionLabel := region
 	if regionLabel == "" {
