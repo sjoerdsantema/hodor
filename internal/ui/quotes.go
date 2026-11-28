@@ -11,6 +11,12 @@ const (
 	EventConsole     Event = "console"
 	EventAlias       Event = "alias"
 	EventLogout      Event = "logout"
+	// Credential validity states (status validity row, expiry warning).
+	EventFresh    Event = "fresh"
+	EventExpiring Event = "expiring"
+	EventExpired  Event = "expired"
+	// No active profile in `hodor status`.
+	EventIdle Event = "idle"
 )
 
 // Taglines maps each event to its short Hodor-flavoured phrase. It is the one
@@ -22,6 +28,10 @@ var Taglines = map[Event]string{
 	EventConsole:     "a raven carried you to the console.",
 	EventAlias:       "another door to Winterfell.",
 	EventLogout:      "the door is shut.",
+	EventFresh:       "the door holds",
+	EventExpiring:    "winter is coming",
+	EventExpired:     "the door has fallen",
+	EventIdle:        "Hodor is just standing around.",
 }
 
 // Tagline returns the phrase for e, or "" when e has none.

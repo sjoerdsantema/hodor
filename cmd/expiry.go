@@ -7,6 +7,7 @@ import (
 
 	"github.com/sjoerdsantema/hodor/internal/creds"
 	"github.com/sjoerdsantema/hodor/internal/shellenv"
+	"github.com/sjoerdsantema/hodor/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -22,11 +23,25 @@ var expiryCheckCmd = &cobra.Command{
 		if profile == "" {
 			profile = os.Getenv(shellenv.Profile)
 		}
-		if msg := shellenv.ExpiryWarning(profile, os.Getenv(shellenv.Expiration), time.Now(), creds.MinValidity); msg != "" {
-			fmt.Fprintln(os.Stderr, msg)
+		expiration := os.Getenv(shellenv.Expiration)
+		now := time.Now()
+		if msg := shellenv.ExpiryWarning(profile, expiration, now, creds.MinValidity); msg != "" {
+			fmt.Fprintln(os.Stderr, themedExpiryWarning(msg, expiration, now))
 		}
 		return nil
 	},
+}
+
+// themedExpiryWarning prefixes the plain shellenv warning with a theme phrase
+// and colours it: amber while expiring, red once expired. The original text
+// stays intact after the prefix.
+func themedExpiryWarning(msg, expiration string, now time.Time) string {
+	s := ui.Stderr()
+	exp, err := time.Parse(time.RFC3339, expiration)
+	if err == nil && !exp.After(now) {
+		return s.Error("🔥 " + ui.Tagline(ui.EventExpired) + " · " + msg)
+	}
+	return s.Warn("❄ " + ui.Tagline(ui.EventExpiring) + " · " + msg)
 }
 
 func init() {

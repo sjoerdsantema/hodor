@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/sjoerdsantema/hodor/internal/shellenv"
+	"github.com/sjoerdsantema/hodor/internal/ui"
 )
 
 // Info is the state exported into the shell by the assume path.
@@ -84,14 +85,36 @@ func ExpiryText(i Info, now time.Time) string {
 	return fmt.Sprintf("expires %s (in %s)", i.Expiration.Local().Format("15:04"), shellenv.ShortDuration(left))
 }
 
-// Human renders the multi-line default output.
-func Human(i Info, now time.Time) string {
+// Validity classifies credentials for colouring: ui.EventFresh when at least
+// threshold is left, ui.EventExpiring when less, ui.EventExpired once expired,
+// and "" when the expiration is unknown.
+func Validity(i Info, now time.Time, threshold time.Duration) ui.Event {
+	switch {
+	case !i.HasExpiration():
+		return ""
+	case i.Expired(now):
+		return ui.EventExpired
+	case i.Remaining(now) < threshold:
+		return ui.EventExpiring
+	default:
+		return ui.EventFresh
+	}
+}
+
+// Human renders the multi-line default output with s (dim labels, coloured
+// profile/account/region/validity; plain when s has colour off). threshold is
+// the remaining validity below which the validity row turns amber. Machine
+// output (Prompt, ToJSON) never goes through here.
+func Human(i Info, now time.Time, s ui.Styles, threshold time.Duration) string {
 	var b strings.Builder
-	row := func(k, v string) {
+	row := func(k, v string, style func(string) string) {
 		if v == "" {
 			v = "-"
+		} else if style != nil {
+			v = style(v)
 		}
-		fmt.Fprintf(&b, "%-9s %s\n", k+":", v)
+		// Pad before styling so escapes do not break the alignment.
+		fmt.Fprintf(&b, "%s %s\n", s.Dim(fmt.Sprintf("%-9s", k+":")), v)
 	}
 	account := i.AccountID
 	if i.AccountName != "" {
@@ -101,11 +124,21 @@ func Human(i Info, now time.Time) string {
 			account += " (" + i.AccountName + ")"
 		}
 	}
-	row("profile", i.Profile)
-	row("account", account)
-	row("role", i.RoleName)
-	row("region", i.Region)
-	row("validity", ExpiryText(i, now))
+	row("profile", i.Profile, s.Profile)
+	row("account", account, s.Bold)
+	row("role", i.RoleName, nil)
+	row("region", i.Region, s.Bold)
+
+	validity := ExpiryText(i, now)
+	switch state := Validity(i, now, threshold); state {
+	case ui.EventFresh:
+		validity = s.Success(validity) + s.Tagline(state)
+	case ui.EventExpiring:
+		validity = s.Warn(validity) + s.Tagline(state)
+	case ui.EventExpired:
+		validity = s.Error(validity) + s.Tagline(state)
+	}
+	row("validity", validity, nil)
 	return b.String()
 }
 

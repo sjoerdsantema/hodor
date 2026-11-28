@@ -7,8 +7,10 @@ import (
 	"time"
 
 	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/creds"
 	"github.com/sjoerdsantema/hodor/internal/paths"
 	"github.com/sjoerdsantema/hodor/internal/status"
+	"github.com/sjoerdsantema/hodor/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -70,9 +72,10 @@ func runStatus(cmd *cobra.Command, args []string) error {
 			return err
 		}
 	} else if info.Active() {
-		fmt.Fprint(os.Stdout, status.Human(info, now))
+		// Human-only stdout: coloured only when stdout is a TTY or forced.
+		fmt.Fprint(os.Stdout, status.Human(info, now, ui.Stdout(), creds.MinValidity))
 	} else {
-		fmt.Fprintln(os.Stderr, "no active hodor profile")
+		fmt.Fprintln(os.Stderr, ui.Warn("no active hodor profile")+ui.Wink(ui.EventIdle))
 	}
 
 	if !info.Active() {
