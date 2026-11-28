@@ -38,6 +38,7 @@ var rootCmd = &cobra.Command{
 	Use:   "hodor [profile]",
 	Short: "Assume AWS IAM Identity Center (SSO) roles",
 	Long: `Assume AWS IAM Identity Center (SSO) roles in the current shell.
+hodor holds the door to your AWS accounts. (Hodor!)
 
 With the shell wrapper installed (add this line to ~/.zshrc, or
 ~/.bash_profile for bash):

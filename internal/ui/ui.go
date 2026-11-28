@@ -207,6 +207,9 @@ func (s Styles) fg(c lipgloss.TerminalColor) lipgloss.Style {
 // Prefix renders `hodor:` in bold DoorWood.
 func (s Styles) Prefix() string { return s.render(s.fg(DoorWood).Bold(true), "hodor:") }
 
+// Heading renders a section heading (help output) in bold DoorWood.
+func (s Styles) Heading(text string) string { return s.render(s.fg(DoorWood).Bold(true), text) }
+
 // Success renders text in Greenseer.
 func (s Styles) Success(text string) string { return s.render(s.fg(Greenseer), text) }
 
