@@ -32,9 +32,10 @@ terminal is available.
 
   lieuwe exec my-profile -- aws sts get-caller-identity
   lieuwe exec my-profile -r us-east-1 -- ./deploy.sh`,
-	Args:         cobra.ArbitraryArgs,
-	SilenceUsage: true,
-	RunE:         runExec,
+	Args:              cobra.ArbitraryArgs,
+	ValidArgsFunction: completeExecProfile,
+	SilenceUsage:      true,
+	RunE:              runExec,
 }
 
 func init() {

@@ -34,7 +34,8 @@ Credentials are cached in the macOS Keychain (service "lieuwe") and reused
 while at least 5 minutes remain. Use it from ~/.aws/config as:
 
   credential_process = lieuwe creds <profile>`,
-	Args: cobra.ExactArgs(1),
+	Args:              cobra.ExactArgs(1),
+	ValidArgsFunction: completeProfiles,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		configPath := paths.AWSConfigFile()
 		profiles, err := awsconfig.Load(configPath)

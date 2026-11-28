@@ -32,7 +32,8 @@ URL contains a sign-in token, so treat it as a secret.`,
 	Example: `  lieuwe console acme-dev/AdminAccess-111111111111
   lieuwe console acme-dev --service s3 --region eu-west-1
   lieuwe console acme-dev --url | pbcopy`,
-	Args: cobra.MaximumNArgs(1),
+	Args:              cobra.MaximumNArgs(1),
+	ValidArgsFunction: completeProfiles,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()

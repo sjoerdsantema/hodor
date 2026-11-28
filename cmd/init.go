@@ -33,11 +33,20 @@ Add one of these lines to your shell startup file:
 	},
 }
 
+// completionWords are cobra's completion commands: the hidden __complete and
+// __completeNoDesc that the completion scripts call on every TAB, and the
+// completion command that prints those scripts. cobra only registers them
+// inside Execute, so they are listed by name instead of read from
+// rootCmd.Commands().
+var completionWords = []string{cobra.ShellCompRequestCmd, cobra.ShellCompNoDescRequestCmd, "completion"}
+
 // noCheckWords are pass-through subcommands that run without the expiry
 // check first: status reports the expiry itself and runs from the prompt,
-// where a warning on every redraw would be noise.
+// where a warning on every redraw would be noise; the completion commands
+// run on TAB, where a warning would garble the command line.
 func noCheckWords() []string {
-	return append([]string{statusCmd.Name()}, statusCmd.Aliases...)
+	words := append([]string{statusCmd.Name()}, statusCmd.Aliases...)
+	return append(words, completionWords...)
 }
 
 func init() {
@@ -48,7 +57,10 @@ func init() {
 // binary directly instead of evaluating its output: every registered
 // subcommand (and alias) plus the help and version flags.
 func passThroughWords() []string {
-	seen := map[string]bool{"help": true, "completion": true, "--help": true, "-h": true, "--version": true}
+	seen := map[string]bool{"help": true, "--help": true, "-h": true, "--version": true}
+	for _, w := range completionWords {
+		seen[w] = true
+	}
 	for _, c := range rootCmd.Commands() {
 		seen[c.Name()] = true
 		for _, a := range c.Aliases {
@@ -85,5 +97,28 @@ lieuwe() {
   eval "$__lieuwe_out"
   command lieuwe __expiry-check
 }
-`, shell, strings.Join(words, "|"), strings.Join(noCheck, "|"))
+`, shell, strings.Join(words, "|"), strings.Join(noCheck, "|")) + completionSetup(shell)
+}
+
+// completionSetup registers tab completion for the lieuwe function. It is
+// guarded so it is a no-op (and never errors) when zsh's compinit has not
+// run or bash has no programmable completion. The bash variant avoids
+// `source <(...)`, which does not work in macOS's bash 3.2.
+func completionSetup(shell string) string {
+	if shell == "zsh" {
+		return `# Tab completion; needs compinit to have run before this line.
+if (( $+functions[compdef] )); then
+  eval "$(command lieuwe completion zsh)"
+  compdef _lieuwe lieuwe
+fi
+`
+	}
+	// cobra's bash script calls _get_comp_words_by_ref from the
+	// bash-completion package on every TAB; without it each TAB would print
+	// "command not found", so completion is only registered when it exists.
+	return `# Tab completion; needs bash-completion loaded before this line.
+if type complete >/dev/null 2>&1 && type _get_comp_words_by_ref >/dev/null 2>&1; then
+  eval "$(command lieuwe completion bash)"
+fi
+`
 }

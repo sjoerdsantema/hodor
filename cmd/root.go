@@ -49,10 +49,11 @@ With the shell wrapper installed (add this line to ~/.zshrc, or
   lieuwe <profile> -c
                      open the AWS console as <profile> in the browser
   lieuwe -u          remove them again`,
-	Args:         cobra.MaximumNArgs(1),
-	SilenceUsage: true,
-	Version:      buildinfo.Version,
-	RunE:         runAssume,
+	Args:              cobra.MaximumNArgs(1),
+	ValidArgsFunction: completeProfiles,
+	SilenceUsage:      true,
+	Version:           buildinfo.Version,
+	RunE:              runAssume,
 }
 
 func init() {
