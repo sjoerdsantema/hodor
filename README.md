@@ -26,6 +26,7 @@ hodor -u                                # drop the credentials again
 - [First run](#first-run)
 - [Command reference](#command-reference)
 - [Using hodor as credential_process](#using-hodor-as-credential_process)
+- [Colours and theme](#colours-and-theme)
 - [Environment variables](#environment-variables)
 - [Files and security notes](#files-and-security-notes)
 - [Troubleshooting](#troubleshooting)
@@ -221,6 +222,7 @@ Show or change hodor's settings in `~/.hodor/config` (`$HODOR_HOME/config` when
 | `default_sso_session` | sso-session used by `login`, `logout` and `sync` when `--session` is not given |
 | `browser` | browser for the console: `default`, `chrome`, `brave`, `edge`, `arc`, `firefox`, `safari` |
 | `browser_isolation` | `true` to open each profile in its own browser session (default `false`) |
+| `color` | colour output: `auto` (default, only on a terminal), `always` or `never`; see [Colours and theme](#colours-and-theme) |
 
 - `hodor config get <key>`: print a value (exit 1 when unset)
 - `hodor config set <key> <value>`: validate and store a value
@@ -231,6 +233,7 @@ Show or change hodor's settings in `~/.hodor/config` (`$HODOR_HOME/config` when
 ```sh
 hodor config set default_region eu-west-1
 hodor config set browser chrome
+hodor config set color never
 ```
 
 ### `hodor console`
@@ -406,6 +409,25 @@ If Homebrew's `bin` directory is not on the `PATH` that the tool uses, give the 
 session has expired and a terminal is attached, `hodor creds` starts a login. Otherwise it
 fails with a hint to run `hodor login`.
 
+## Colours and theme
+
+hodor uses colour only when it writes to a terminal. Pipes, files and logs get plain text.
+
+- `HODOR_COLOR=auto|always|never` sets the mode. `auto` (the default) colours a stream only
+  when it is a terminal, `always` forces colour even into pipes, and `never` turns it off.
+- `NO_COLOR` is supported: any non-empty value turns colour off (see
+  [no-color.org](https://no-color.org)). `TERM=dumb` also turns it off, unless the `color`
+  setting says otherwise.
+- To turn colour off permanently, run `hodor config set color never`.
+- Precedence: `HODOR_COLOR` > `NO_COLOR` > the `color` setting > `auto`.
+
+Machine output is never coloured, whatever the mode: `--json` output, `hodor status --prompt`,
+`hodor creds`, `hodor init`, and the stdout that the shell wrapper evals.
+
+Why the name? Hodor held the door, and this tool holds the door between your shell and your
+AWS accounts. Try `hodor hold-the-door` for the full story, or `hodor hold-the-door --quote`
+for a one-liner.
+
 ## Environment variables
 
 Read by hodor:
@@ -416,6 +438,8 @@ Read by hodor:
 | `HODOR_HOME` | `~/.hodor` | hodor's own directory (settings, state, file credential cache, browser profiles) |
 | `HODOR_SSO_CACHE_DIR` | `~/.aws/sso/cache` | SSO token cache directory |
 | `HODOR_CREDS_BACKEND` | Keychain | set to `file` to cache role credentials in `$HODOR_HOME/cache/creds` instead of the Keychain |
+| `HODOR_COLOR` | `auto` | colour mode: `auto`, `always` or `never`; overrides `NO_COLOR` and the `color` setting |
+| `NO_COLOR` | unset | any non-empty value turns colour off ([no-color.org](https://no-color.org)) |
 
 Exported by `hodor <profile>` (and set for the child by `hodor exec`):
 
@@ -477,6 +501,8 @@ SSO tokens and file permissions, and prints a `fix:` line for each problem.
   when new accounts or roles have been assigned to you.
 - **`sync` needs a session.** With more than one sso-session, pass `--session` or set
   `hodor config set default_sso_session <name>`.
+- **Garbled escape codes in logs.** Something forced colour into a file or CI log. Set
+  `HODOR_COLOR=never` (or `NO_COLOR=1`), or run `hodor config set color never`.
 
 ## Development
 
