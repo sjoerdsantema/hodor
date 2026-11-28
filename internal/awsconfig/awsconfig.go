@@ -180,6 +180,28 @@ func Lookup(profiles []Profile, name string) (Profile, bool) {
 	return Profile{}, false
 }
 
+// SplitRecent splits profiles into the ones named in recent (in the order of
+// recent, i.e. most recent first; names no longer in profiles are skipped)
+// and all others (in their original order).
+func SplitRecent(profiles []Profile, recent []string) (recentList, rest []Profile) {
+	used := make(map[string]bool, len(recent))
+	for _, name := range recent {
+		if used[name] {
+			continue
+		}
+		if p, ok := Lookup(profiles, name); ok {
+			used[name] = true
+			recentList = append(recentList, p)
+		}
+	}
+	for _, p := range profiles {
+		if !used[p.Name] {
+			rest = append(rest, p)
+		}
+	}
+	return recentList, rest
+}
+
 func parse(path string) (*ini.File, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {

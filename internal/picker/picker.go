@@ -43,6 +43,10 @@ type Options struct {
 	// Preselect is the profile name to highlight initially (e.g. the last
 	// used profile). Ignored when it is not among the listed profiles.
 	Preselect string
+	// Recent lists recently used profile names, most recent first. Those
+	// still among the profiles are shown first, marked "· recent"; the rest
+	// follow in their given (alphabetical) order.
+	Recent []string
 	// Query narrows the list to profiles whose name, account id, account
 	// name or role contains it (case-insensitive). When nothing matches,
 	// all profiles are listed.
@@ -65,10 +69,17 @@ func Pick(ctx context.Context, profiles []awsconfig.Profile, opts Options) (stri
 	// under the shell wrapper.
 	lipgloss.SetDefaultRenderer(lipgloss.NewRenderer(os.Stderr))
 
+	recent, rest := awsconfig.SplitRecent(profiles, opts.Recent)
+	isRecent := make(map[string]bool, len(recent))
+	for _, p := range recent {
+		isRecent[p.Name] = true
+	}
+	ordered := append(recent, rest...)
+
 	title := "Choose a profile"
-	list := profiles
+	list := ordered
 	if q := strings.TrimSpace(opts.Query); q != "" {
-		if m := filter(profiles, q); len(m) > 0 {
+		if m := filter(ordered, q); len(m) > 0 {
 			list = m
 			title = fmt.Sprintf("Profiles matching %q", q)
 		} else {
@@ -79,7 +90,11 @@ func Pick(ctx context.Context, profiles []awsconfig.Profile, opts Options) (stri
 	chosen := list[0].Name
 	options := make([]huh.Option[string], 0, len(list))
 	for _, p := range list {
-		o := huh.NewOption(label(p), p.Name)
+		text := label(p)
+		if isRecent[p.Name] {
+			text += " · recent"
+		}
+		o := huh.NewOption(text, p.Name)
 		if p.Name == opts.Preselect {
 			chosen = p.Name
 			o = o.Selected(true)

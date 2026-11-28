@@ -194,7 +194,8 @@ func selectProfile(ctx context.Context, cmd *cobra.Command, args []string) (awsc
 		}
 	}
 
-	name, err := picker.Pick(ctx, profiles, picker.Options{Preselect: state.LastProfile(), Query: query})
+	st, _ := state.Load()
+	name, err := picker.Pick(ctx, profiles, picker.Options{Preselect: st.LastProfile, Recent: st.RecentProfiles, Query: query})
 	if errors.Is(err, picker.ErrCancelled) {
 		cmd.SilenceErrors = true
 		return awsconfig.Profile{}, exitCode(130)
@@ -252,10 +253,11 @@ func loadSettings() settings.Settings {
 	return s
 }
 
-// rememberProfile records the last assumed profile for the picker. Failing
-// to do so only warns: the credentials are already on stdout.
+// rememberProfile records the profile as the most recently used one (picker
+// order, `profiles --recent`). Failing to do so only warns on stderr: the
+// credentials are already on stdout.
 func rememberProfile(name string) {
-	if err := state.SetLastProfile(name); err != nil {
+	if err := state.RecordUse(name); err != nil {
 		fmt.Fprintf(os.Stderr, "lieuwe: warning: could not save %s: %v\n", state.Path(), err)
 	}
 }

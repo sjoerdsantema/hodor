@@ -8,10 +8,14 @@ import (
 
 	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
 	"github.com/sjoerdsantema/lieuwe/internal/paths"
+	"github.com/sjoerdsantema/lieuwe/internal/state"
 	"github.com/spf13/cobra"
 )
 
-var profilesJSON bool
+var (
+	profilesJSON   bool
+	profilesRecent bool
+)
 
 var profilesCmd = &cobra.Command{
 	Use:   "profiles",
@@ -22,6 +26,10 @@ var profilesCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if profilesRecent {
+			// Most recent first; profiles no longer in the config are skipped.
+			profiles, _ = awsconfig.SplitRecent(profiles, state.RecentProfiles())
+		}
 		if profilesJSON {
 			if profiles == nil {
 				profiles = []awsconfig.Profile{}
@@ -31,6 +39,10 @@ var profilesCmd = &cobra.Command{
 			return enc.Encode(profiles)
 		}
 		if len(profiles) == 0 {
+			if profilesRecent {
+				fmt.Fprintln(os.Stderr, "no recently used profiles")
+				return nil
+			}
 			fmt.Fprintf(os.Stderr, "no SSO profiles found in %s\n", paths.AWSConfigFile())
 			return nil
 		}
@@ -49,5 +61,6 @@ var profilesCmd = &cobra.Command{
 
 func init() {
 	profilesCmd.Flags().BoolVar(&profilesJSON, "json", false, "print profiles as a JSON array")
+	profilesCmd.Flags().BoolVar(&profilesRecent, "recent", false, "list only recently used profiles, most recent first")
 	rootCmd.AddCommand(profilesCmd)
 }
