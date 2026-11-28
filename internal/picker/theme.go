@@ -33,7 +33,9 @@ func Theme() *huh.Theme {
 	f.PrevIndicator = f.PrevIndicator.Foreground(ui.DoorWood)
 	f.Option = lipgloss.NewStyle()
 	f.UnselectedOption = lipgloss.NewStyle()
-	f.SelectedOption = lipgloss.NewStyle().Foreground(ui.Frost)
+	// The highlighted profile is shown inverted (Frost block, dark text) so
+	// the row the cursor is on stands out while moving through the list.
+	f.SelectedOption = lipgloss.NewStyle().Foreground(ui.Frost).Reverse(true)
 	f.SelectedPrefix = f.SelectedPrefix.Foreground(ui.Frost)
 	f.UnselectedPrefix = f.UnselectedPrefix.Foreground(ui.Ash)
 	f.TextInput.Prompt = lipgloss.NewStyle().Foreground(ui.Frost)
