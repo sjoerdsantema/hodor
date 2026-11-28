@@ -12,6 +12,7 @@ import (
 	"github.com/sjoerdsantema/hodor/internal/console"
 	"github.com/sjoerdsantema/hodor/internal/creds"
 	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/ui"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -132,8 +133,9 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 				where += " (isolated profile)"
 			}
 		}
-		fmt.Fprintf(os.Stderr, "[%s] opened the %s console as %s in %s (%s)%s\n",
-			p.Name, service, p.RoleName, p.AccountID, region, where)
+		fmt.Fprintf(os.Stderr, "[%s] opened the %s console as %s in %s (%s)%s%s\n",
+			ui.Profile(p.Name), ui.Info(service), ui.Bold(p.RoleName), ui.Bold(p.AccountID), ui.Info(region), where,
+			ui.Wink(ui.EventConsole))
 	}
 	rememberProfile(p.Name)
 	return nil

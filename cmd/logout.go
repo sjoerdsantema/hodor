@@ -10,6 +10,7 @@ import (
 	"github.com/sjoerdsantema/hodor/internal/creds"
 	"github.com/sjoerdsantema/hodor/internal/paths"
 	"github.com/sjoerdsantema/hodor/internal/ssotoken"
+	"github.com/sjoerdsantema/hodor/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -86,9 +87,9 @@ Shells that already assumed a role keep their AWS_* variables until you run
 			}
 			switch {
 			case res.RemovedTokens > 0:
-				fmt.Fprintf(out, "hodor: removed SSO token for %s\n", targetLabel(t))
+				fmt.Fprintf(out, "%s %s for %s\n", ui.Prefix(), ui.Success("removed SSO token"), ui.Info(targetLabel(t)))
 			default:
-				fmt.Fprintf(out, "hodor: no cached SSO token for %s\n", targetLabel(t))
+				fmt.Fprintf(out, "%s %s for %s\n", ui.Prefix(), ui.Dim("no cached SSO token"), ui.Info(targetLabel(t)))
 			}
 		}
 
@@ -101,8 +102,10 @@ Shells that already assumed a role keep their AWS_* variables until you run
 		if err != nil {
 			return fmt.Errorf("clearing cached role credentials: %w", err)
 		}
-		fmt.Fprintf(out, "hodor: removed %d cached role credential%s\n", n, plural(n))
-		fmt.Fprintln(out, "hodor: shells that already assumed a role keep their AWS_* variables until you run `hodor -u` there")
+		fmt.Fprintf(out, "%s %s%s\n", ui.Prefix(),
+			ui.Success(fmt.Sprintf("removed %d cached role credential%s", n, plural(n))), ui.Wink(ui.EventLogout))
+		fmt.Fprintf(out, "%s %s\n", ui.Prefix(),
+			ui.Dim("shells that already assumed a role keep their AWS_* variables until you run ")+ui.Code("`hodor -u`")+ui.Dim(" there"))
 		return nil
 	},
 }

@@ -18,6 +18,7 @@ import (
 	"github.com/sjoerdsantema/hodor/internal/shellenv"
 	"github.com/sjoerdsantema/hodor/internal/ssotoken"
 	"github.com/sjoerdsantema/hodor/internal/state"
+	"github.com/sjoerdsantema/hodor/internal/ui"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -115,11 +116,11 @@ func runAssume(cmd *cobra.Command, args []string) error {
 	// Opening the console does not change the shell, so it works without
 	// the wrapper too.
 	if !assumeConsole && os.Getenv(shellEnv) != "1" {
-		fmt.Fprint(os.Stderr, `hodor: changing the environment of your shell needs the hodor shell function.
+		fmt.Fprintf(os.Stderr, `%s changing the environment of your shell needs the hodor shell function.
 Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and open a new terminal:
 
-  eval "$(command hodor init zsh)"
-`)
+  %s
+`, ui.Prefix(), ui.Code(`eval "$(command hodor init zsh)"`))
 		cmd.SilenceErrors = true
 		return errSilent
 	}
@@ -130,7 +131,7 @@ Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and op
 		}
 		_, err := shellenv.UnsetScript().WriteTo(os.Stdout)
 		if err == nil {
-			fmt.Fprintln(os.Stderr, "hodor: cleared AWS credentials from this shell")
+			fmt.Fprintf(os.Stderr, "%s %s%s\n", ui.Prefix(), ui.Success("cleared AWS credentials from this shell"), ui.Wink(ui.EventUnset))
 		}
 		return err
 	}
@@ -160,8 +161,8 @@ Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and op
 		if _, err := shellenv.ProfileOnlyScript(p.Name, region).WriteTo(os.Stdout); err != nil {
 			return err
 		}
-		fmt.Fprintf(os.Stderr, "[%s] using profile %s in %s (%s); SDKs refresh credentials from the SSO session\n",
-			p.Name, p.RoleName, p.AccountID, regionLabel)
+		fmt.Fprintf(os.Stderr, "[%s] using profile %s in %s (%s); SDKs refresh credentials from the SSO session%s\n",
+			ui.Profile(p.Name), ui.Bold(p.RoleName), ui.Bold(p.AccountID), ui.Info(regionLabel), ui.Wink(ui.EventProfileOnly))
 		rememberProfile(p.Name)
 		return nil
 	}
@@ -173,8 +174,9 @@ Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and op
 	if _, err := shellenv.AssumeScript(p.Name, region, shellCreds(c)).WriteTo(os.Stdout); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "[%s] assumed %s in %s (%s), expires %s\n",
-		p.Name, p.RoleName, p.AccountID, regionLabel, c.Expiration.Local().Format("15:04"))
+	fmt.Fprintf(os.Stderr, "[%s] assumed %s in %s (%s), expires %s%s\n",
+		ui.Profile(p.Name), ui.Bold(p.RoleName), ui.Bold(p.AccountID), ui.Info(regionLabel),
+		ui.Success(c.Expiration.Local().Format("15:04")), ui.Wink(ui.EventAssume))
 	rememberProfile(p.Name)
 	return nil
 }

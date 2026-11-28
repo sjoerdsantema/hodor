@@ -10,6 +10,7 @@ import (
 	"github.com/sjoerdsantema/hodor/internal/awsconfig"
 	"github.com/sjoerdsantema/hodor/internal/paths"
 	"github.com/sjoerdsantema/hodor/internal/settings"
+	"github.com/sjoerdsantema/hodor/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -71,7 +72,7 @@ var aliasSetCmd = &cobra.Command{
 		if err := f.Save(); err != nil {
 			return err
 		}
-		fmt.Fprintf(os.Stderr, "hodor: alias %s -> %s\n", alias, target)
+		fmt.Fprintf(os.Stderr, "%s alias %s -> %s%s\n", ui.Prefix(), ui.Bold(alias), ui.Profile(target), ui.Wink(ui.EventAlias))
 		return nil
 	},
 }
