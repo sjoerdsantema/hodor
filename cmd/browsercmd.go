@@ -8,6 +8,7 @@ import (
 	"github.com/sjoerdsantema/hodor/internal/awsconfig"
 	"github.com/sjoerdsantema/hodor/internal/browser"
 	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -40,7 +41,7 @@ var browserCmdCmd = &cobra.Command{
 			return err
 		}
 		if w := browser.Warning(b, isolate); w != "" {
-			fmt.Fprintf(os.Stderr, "hodor: warning: %s\n", w)
+			ui.Warnf(os.Stderr, "%s", w)
 		}
 		argv, err := browser.Command(b, isolate, p.Name, browser.URLPlaceholder, paths.HodorHome())
 		if err != nil {

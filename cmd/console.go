@@ -117,7 +117,7 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 		}
 	} else {
 		if w := browser.Warning(browserName, isolate); w != "" {
-			fmt.Fprintf(os.Stderr, "hodor: warning: %s\n", w)
+			ui.Warnf(os.Stderr, "%s", w)
 		}
 		argv, err := browser.Command(browserName, isolate, p.Name, loginURL, paths.HodorHome())
 		if err != nil {

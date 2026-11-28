@@ -80,7 +80,7 @@ Shells that already assumed a role keep their AWS_* variables until you run
 		for _, t := range targets {
 			res, err := ssotoken.Logout(ctx, t, !logoutNoRevoke)
 			if res.RevokeErr != nil {
-				fmt.Fprintf(out, "hodor: warning: could not revoke %s at the SSO portal: %v\n", t, res.RevokeErr)
+				ui.Warnf(out, "could not revoke %s at the SSO portal: %v", t, res.RevokeErr)
 			}
 			if err != nil {
 				return err

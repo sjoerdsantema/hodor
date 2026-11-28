@@ -55,6 +55,7 @@ With the shell wrapper installed (add this line to ~/.zshrc, or
 	Args:              cobra.MaximumNArgs(1),
 	ValidArgsFunction: completeProfiles,
 	SilenceUsage:      true,
+	SilenceErrors:     true, // Execute prints errors itself, as `✗ hodor: ...`
 	Version:           buildinfo.Version,
 	RunE:              runAssume,
 }
@@ -87,7 +88,20 @@ func Execute() {
 		if errors.As(err, &code) {
 			os.Exit(int(code))
 		}
+		if !errors.Is(err, errSilent) {
+			printError(err)
+		}
 		os.Exit(1)
+	}
+}
+
+// printError reports err on stderr as `✗ hodor: <err>`, with a hint for an
+// unknown profile. Cobra itself never prints errors (rootCmd.SilenceErrors),
+// so flag and argument errors come through here too.
+func printError(err error) {
+	ui.Errorf(os.Stderr, "%v", err)
+	if errors.Is(err, awsconfig.ErrProfileNotFound) {
+		ui.Hint(os.Stderr, ui.UnknownProfileHint)
 	}
 }
 
@@ -112,12 +126,11 @@ func applyColorSetting() {
 	}
 }
 
-// errSilent makes the command exit 1 without cobra printing "Error: ...";
-// the message has already been written to stderr.
+// errSilent makes the command exit 1 without Execute printing an error; the
+// message has already been written to stderr.
 var errSilent = errors.New("exit status 1")
 
-// exitCode makes Execute exit with that status. Combine it with
-// cmd.SilenceErrors to avoid cobra printing "Error: ...".
+// exitCode makes Execute exit with that status, printing nothing.
 type exitCode int
 
 func (c exitCode) Error() string { return fmt.Sprintf("exit status %d", int(c)) }
@@ -268,7 +281,7 @@ func resolveProfile(configPath string, profiles []awsconfig.Profile, name string
 func loadAliases() map[string]string {
 	f, err := settings.Open()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "hodor: warning: ignoring aliases: %v\n", err)
+		ui.Warnf(os.Stderr, "ignoring aliases: %v", err)
 		return nil
 	}
 	return f.Aliases()
@@ -286,7 +299,7 @@ func profileRegion(flag string, p awsconfig.Profile) string {
 func loadSettings() settings.Settings {
 	s, err := settings.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "hodor: warning: ignoring settings: %v\n", err)
+		ui.Warnf(os.Stderr, "ignoring settings: %v", err)
 	}
 	return s
 }
@@ -296,7 +309,7 @@ func loadSettings() settings.Settings {
 // credentials are already on stdout.
 func rememberProfile(name string) {
 	if err := state.RecordUse(name); err != nil {
-		fmt.Fprintf(os.Stderr, "hodor: warning: could not save %s: %v\n", state.Path(), err)
+		ui.Warnf(os.Stderr, "could not save %s: %v", state.Path(), err)
 	}
 }
 
