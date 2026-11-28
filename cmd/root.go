@@ -81,12 +81,34 @@ func Execute() {
 		// The wrapper evals stdout: keep help and usage text off it.
 		rootCmd.SetOut(os.Stderr)
 	}
+	applyColorSetting()
 	if err := rootCmd.Execute(); err != nil {
 		var code exitCode
 		if errors.As(err, &code) {
 			os.Exit(int(code))
 		}
 		os.Exit(1)
+	}
+}
+
+// applyColorSetting applies the `color` setting to internal/ui, unless
+// HODOR_COLOR or NO_COLOR already fixed the mode (precedence: HODOR_COLOR >
+// NO_COLOR > setting > auto). It runs before every command, including
+// __expiry-check and __complete, so it only reads one small file and stays
+// silent: a missing, unreadable or broken settings file means auto here
+// (commands that need settings warn about a broken file themselves).
+func applyColorSetting() {
+	if ui.ExplicitFromEnv() {
+		return
+	}
+	s, err := settings.Load()
+	// auto is the default: keep what the environment derived (e.g. never
+	// under TERM=dumb).
+	if err != nil || s.Color == "" || s.Color == "auto" {
+		return
+	}
+	if m, err := ui.ParseMode(s.Color); err == nil {
+		ui.SetMode(m)
 	}
 }
 

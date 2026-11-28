@@ -19,6 +19,7 @@ import (
 	"github.com/sjoerdsantema/hodor/internal/awsconfig"
 	"github.com/sjoerdsantema/hodor/internal/browser"
 	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/ui"
 	"gopkg.in/ini.v1"
 )
 
@@ -28,6 +29,7 @@ const (
 	KeyDefaultSSOSession = "default_sso_session"
 	KeyBrowser           = "browser"
 	KeyBrowserIsolation  = "browser_isolation"
+	KeyColor             = "color"
 )
 
 // AliasesSection is the section reserved for profile aliases.
@@ -55,6 +57,7 @@ func Keys() []Key {
 		{KeyDefaultSSOSession, "sso-session used by login, logout and sync when --session is not given", validateSession},
 		{KeyBrowser, "browser for `hodor console`: " + strings.Join(Browsers, ", "), validateBrowser},
 		{KeyBrowserIsolation, "open each profile in its own browser session: true or false (default false)", validateBool},
+		{KeyColor, "colour output: auto (default, only on a terminal), always or never; HODOR_COLOR and NO_COLOR override it", ValidateColor},
 	}
 }
 
@@ -109,12 +112,24 @@ func validateBool(s string) error {
 	return nil
 }
 
+// ValidateColor accepts the colour modes auto, always and never.
+func ValidateColor(s string) error {
+	for _, m := range ui.ModeNames {
+		if s == m {
+			return nil
+		}
+	}
+	return fmt.Errorf("invalid color %q (one of %s)", s, strings.Join(ui.ModeNames, ", "))
+}
+
 // Settings is the typed view of the known settings. Zero values mean unset.
 type Settings struct {
 	DefaultRegion     string
 	DefaultSSOSession string
 	Browser           string
 	BrowserIsolation  bool
+	// Color is auto, always or never; empty when unset.
+	Color string
 }
 
 // Path returns the location of the settings file.
@@ -223,6 +238,9 @@ func (f *File) Settings() Settings {
 	}
 	if v, ok := f.Get(KeyBrowserIsolation); ok {
 		s.BrowserIsolation = v == "true"
+	}
+	if v, ok := f.Get(KeyColor); ok && ValidateColor(v) == nil {
+		s.Color = v
 	}
 	return s
 }
