@@ -6,10 +6,10 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/creds"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
-	"github.com/sjoerdsantema/lieuwe/internal/ssotoken"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/creds"
+	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/ssotoken"
 	"github.com/spf13/cobra"
 )
 
@@ -26,15 +26,15 @@ var logoutCmd = &cobra.Command{
 	Long: `Sign out of an AWS IAM Identity Center (SSO) session: revoke the session
 at the SSO portal (skipped with --no-revoke or when offline), delete its token
 from the SSO token cache (~/.aws/sso/cache) and delete the role credentials
-lieuwe cached for every profile of that session.
+hodor cached for every profile of that session.
 
-Without flags lieuwe logs out of the sso-session named by the
+Without flags hodor logs out of the sso-session named by the
 default_sso_session setting, else the only sso-session in the AWS config file
 (or the only legacy start URL when there are no sso-sessions). Other files in
 the SSO cache dir, such as other AWS CLI sessions, are left alone.
 
 Shells that already assumed a role keep their AWS_* variables until you run
-` + "`lieuwe -u`" + ` in them.`,
+` + "`hodor -u`" + ` in them.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if logoutSession != "" && logoutProfile != "" {
@@ -79,16 +79,16 @@ Shells that already assumed a role keep their AWS_* variables until you run
 		for _, t := range targets {
 			res, err := ssotoken.Logout(ctx, t, !logoutNoRevoke)
 			if res.RevokeErr != nil {
-				fmt.Fprintf(out, "lieuwe: warning: could not revoke %s at the SSO portal: %v\n", t, res.RevokeErr)
+				fmt.Fprintf(out, "hodor: warning: could not revoke %s at the SSO portal: %v\n", t, res.RevokeErr)
 			}
 			if err != nil {
 				return err
 			}
 			switch {
 			case res.RemovedTokens > 0:
-				fmt.Fprintf(out, "lieuwe: removed SSO token for %s\n", targetLabel(t))
+				fmt.Fprintf(out, "hodor: removed SSO token for %s\n", targetLabel(t))
 			default:
-				fmt.Fprintf(out, "lieuwe: no cached SSO token for %s\n", targetLabel(t))
+				fmt.Fprintf(out, "hodor: no cached SSO token for %s\n", targetLabel(t))
 			}
 		}
 
@@ -101,8 +101,8 @@ Shells that already assumed a role keep their AWS_* variables until you run
 		if err != nil {
 			return fmt.Errorf("clearing cached role credentials: %w", err)
 		}
-		fmt.Fprintf(out, "lieuwe: removed %d cached role credential%s\n", n, plural(n))
-		fmt.Fprintln(out, "lieuwe: shells that already assumed a role keep their AWS_* variables until you run `lieuwe -u` there")
+		fmt.Fprintf(out, "hodor: removed %d cached role credential%s\n", n, plural(n))
+		fmt.Fprintln(out, "hodor: shells that already assumed a role keep their AWS_* variables until you run `hodor -u` there")
 		return nil
 	},
 }

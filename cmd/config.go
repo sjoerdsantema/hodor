@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/sjoerdsantema/lieuwe/internal/settings"
+	"github.com/sjoerdsantema/hodor/internal/settings"
 	"github.com/spf13/cobra"
 )
 
@@ -14,9 +14,9 @@ var configListJSON bool
 
 var configCmd = &cobra.Command{
 	Use:   "config",
-	Short: "Show or change lieuwe's settings (~/.lieuwe/config)",
-	Long: `Show or change lieuwe's user settings, stored in ~/.lieuwe/config
-($LIEUWE_HOME/config when LIEUWE_HOME is set).
+	Short: "Show or change hodor's settings (~/.hodor/config)",
+	Long: `Show or change hodor's user settings, stored in ~/.hodor/config
+($HODOR_HOME/config when HODOR_HOME is set).
 
 Settings:
 ` + settingsHelp(),

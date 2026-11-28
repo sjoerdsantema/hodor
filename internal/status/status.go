@@ -1,4 +1,4 @@
-// Package status describes the lieuwe profile that is active in the current
+// Package status describes the hodor profile that is active in the current
 // shell. It only looks at environment variables, so it is cheap enough to run
 // from a shell prompt.
 package status
@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sjoerdsantema/lieuwe/internal/shellenv"
+	"github.com/sjoerdsantema/hodor/internal/shellenv"
 )
 
 // Info is the state exported into the shell by the assume path.
@@ -16,7 +16,7 @@ type Info struct {
 	Profile string
 	Region  string
 	// Expiration is zero when the shell holds no static credentials (for
-	// example after `lieuwe --profile-only`) or the value is unparseable.
+	// example after `hodor --profile-only`) or the value is unparseable.
 	Expiration time.Time
 	// Filled in from the AWS config when available.
 	AccountID   string
@@ -24,7 +24,7 @@ type Info struct {
 	RoleName    string
 }
 
-// Active reports whether a lieuwe profile is active.
+// Active reports whether a hodor profile is active.
 func (i Info) Active() bool { return i.Profile != "" }
 
 // HasExpiration reports whether the expiration time is known.

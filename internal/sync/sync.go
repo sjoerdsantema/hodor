@@ -14,7 +14,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sso"
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
 )
 
 // Role is an account/role pair the SSO user can access.
@@ -104,7 +104,7 @@ func sanitize(s string) string {
 }
 
 // WriteConfig backs up the AWS config file at path to
-// <path>.lieuwe-backup-<timestamp> and atomically replaces it with data
+// <path>.hodor-backup-<timestamp> and atomically replaces it with data
 // (temp file in the same directory + rename, mode 0600). Symlinks are
 // followed so a symlinked config keeps pointing at the updated file. It
 // returns the backup path ("" when the file did not exist).
@@ -116,7 +116,7 @@ func WriteConfig(path string, data []byte) (string, error) {
 
 	var backup string
 	if orig, err := os.ReadFile(target); err == nil {
-		backup = fmt.Sprintf("%s.lieuwe-backup-%s", path, time.Now().Format("20060102T150405"))
+		backup = fmt.Sprintf("%s.hodor-backup-%s", path, time.Now().Format("20060102T150405"))
 		if err := os.WriteFile(backup, orig, 0o600); err != nil {
 			return "", fmt.Errorf("writing backup %s: %w", backup, err)
 		}
@@ -128,7 +128,7 @@ func WriteConfig(path string, data []byte) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return backup, err
 	}
-	tmp, err := os.CreateTemp(dir, ".lieuwe-config-*")
+	tmp, err := os.CreateTemp(dir, ".hodor-config-*")
 	if err != nil {
 		return backup, fmt.Errorf("creating temp file: %w", err)
 	}

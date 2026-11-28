@@ -1,4 +1,4 @@
-// Package settings manages lieuwe's user settings file, LieuweHome()/config.
+// Package settings manages hodor's user settings file, HodorHome()/config.
 //
 // The file is INI. Known keys live in the default (unnamed) section; the
 // [aliases] section is reserved for profile aliases, and any other section
@@ -16,9 +16,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/browser"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/browser"
+	"github.com/sjoerdsantema/hodor/internal/paths"
 	"gopkg.in/ini.v1"
 )
 
@@ -53,7 +53,7 @@ func Keys() []Key {
 	return []Key{
 		{KeyDefaultRegion, "region used when neither --region nor the profile sets one", ValidateRegion},
 		{KeyDefaultSSOSession, "sso-session used by login, logout and sync when --session is not given", validateSession},
-		{KeyBrowser, "browser for `lieuwe console`: " + strings.Join(Browsers, ", "), validateBrowser},
+		{KeyBrowser, "browser for `hodor console`: " + strings.Join(Browsers, ", "), validateBrowser},
 		{KeyBrowserIsolation, "open each profile in its own browser session: true or false (default false)", validateBool},
 	}
 }
@@ -119,11 +119,11 @@ type Settings struct {
 
 // Path returns the location of the settings file.
 func Path() string {
-	return filepath.Join(paths.LieuweHome(), "config")
+	return filepath.Join(paths.HodorHome(), "config")
 }
 
 // File is a loaded settings file. It keeps every section and key it read so
-// that Save preserves what lieuwe does not know about.
+// that Save preserves what hodor does not know about.
 type File struct {
 	path string
 	ini  *ini.File
@@ -269,7 +269,7 @@ func Load() (Settings, error) {
 
 // ResolveRegion picks the region for a profile: flag > profile region >
 // default_region setting > the profile's sso_region. There is no hardcoded
-// default. It is the single place where lieuwe decides a profile's region.
+// default. It is the single place where hodor decides a profile's region.
 func ResolveRegion(flag string, p awsconfig.Profile, s Settings) string {
 	switch {
 	case flag != "":

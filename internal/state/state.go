@@ -1,5 +1,5 @@
 // Package state persists small bits of user state, such as the last used
-// profile and the most recently used profiles, in LieuweHome()/state.json.
+// profile and the most recently used profiles, in HodorHome()/state.json.
 package state
 
 import (
@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/paths"
 )
 
 const (
@@ -30,7 +30,7 @@ type State struct {
 
 // Path returns the location of the state file.
 func Path() string {
-	return filepath.Join(paths.LieuweHome(), "state.json")
+	return filepath.Join(paths.HodorHome(), "state.json")
 }
 
 // Load reads the state file. A missing file gives an empty State. An
@@ -146,7 +146,7 @@ func normalize(names []string) []string {
 }
 
 func writeFile(b []byte) error {
-	dir := paths.LieuweHome()
+	dir := paths.HodorHome()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}

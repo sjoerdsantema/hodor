@@ -6,9 +6,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
-	"github.com/sjoerdsantema/lieuwe/internal/status"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/status"
 	"github.com/spf13/cobra"
 )
 
@@ -20,8 +20,8 @@ var (
 var statusCmd = &cobra.Command{
 	Use:     "status",
 	Aliases: []string{"whoami"},
-	Short:   "Show the lieuwe profile active in this shell and how long its credentials last",
-	Long: `Show the profile that lieuwe exported into this shell, its account, role
+	Short:   "Show the hodor profile active in this shell and how long its credentials last",
+	Long: `Show the profile that hodor exported into this shell, its account, role
 and region, and how long the credentials remain valid. Only the environment is
 read (plus the AWS config for account and role); no network calls are made.
 
@@ -30,7 +30,7 @@ read (plus the AWS config for account and role); no network calls are made.
 when no profile is active. It does not load the AWS config, so it is fast
 enough for a shell prompt. For zsh, add to ~/.zshrc:
 
-  setopt PROMPT_SUBST; RPROMPT='$(lieuwe status --prompt)'
+  setopt PROMPT_SUBST; RPROMPT='$(hodor status --prompt)'
 
 Exit status: 1 when no profile is active (0 with --prompt).`,
 	Args: cobra.NoArgs,
@@ -72,7 +72,7 @@ func runStatus(cmd *cobra.Command, args []string) error {
 	} else if info.Active() {
 		fmt.Fprint(os.Stdout, status.Human(info, now))
 	} else {
-		fmt.Fprintln(os.Stderr, "no active lieuwe profile")
+		fmt.Fprintln(os.Stderr, "no active hodor profile")
 	}
 
 	if !info.Active() {

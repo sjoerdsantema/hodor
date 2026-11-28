@@ -56,18 +56,18 @@ func Supports(name string) bool {
 	return apps[Normalize(name)].isolates
 }
 
-// UserDataDir is the per-profile Chromium user-data dir under lieuweHome.
+// UserDataDir is the per-profile Chromium user-data dir under hodorHome.
 // The profile name is hashed so that names with slashes are safe.
-func UserDataDir(lieuweHome, profileName string) string {
+func UserDataDir(hodorHome, profileName string) string {
 	sum := sha256.Sum256([]byte(profileName))
-	return filepath.Join(lieuweHome, "browser-profiles", hex.EncodeToString(sum[:]))
+	return filepath.Join(hodorHome, "browser-profiles", hex.EncodeToString(sum[:]))
 }
 
 // Command returns the argv that opens url in the browser. It is pure: it
 // does not create the user-data dir (Open does) and does not touch the
 // system. When isolation is requested for a browser that cannot do it, the
 // argv opens the browser without isolation; Warning explains why.
-func Command(browser string, isolate bool, profileName, url, lieuweHome string) ([]string, error) {
+func Command(browser string, isolate bool, profileName, url, hodorHome string) ([]string, error) {
 	browser = Normalize(browser)
 	if browser == Default {
 		return []string{"open", url}, nil
@@ -78,7 +78,7 @@ func Command(browser string, isolate bool, profileName, url, lieuweHome string) 
 	}
 	if isolate && a.isolates {
 		return []string{"open", "-na", a.name, "--args",
-			userDataDirFlag + UserDataDir(lieuweHome, profileName), "--no-first-run", url}, nil
+			userDataDirFlag + UserDataDir(hodorHome, profileName), "--no-first-run", url}, nil
 	}
 	return []string{"open", "-a", a.name, url}, nil
 }

@@ -1,4 +1,4 @@
-// Package shellenv renders the POSIX shell statements that the `lieuwe init`
+// Package shellenv renders the POSIX shell statements that the `hodor init`
 // wrapper function evals to change the environment of the calling shell.
 package shellenv
 
@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Environment variable names managed by lieuwe.
+// Environment variable names managed by hodor.
 const (
 	AccessKeyID     = "AWS_ACCESS_KEY_ID"
 	SecretAccessKey = "AWS_SECRET_ACCESS_KEY"
@@ -18,13 +18,13 @@ const (
 	Region          = "AWS_REGION"
 	DefaultRegion   = "AWS_DEFAULT_REGION"
 	Expiration      = "AWS_CREDENTIAL_EXPIRATION"
-	ActiveProfile   = "LIEUWE_ACTIVE_PROFILE"
+	ActiveProfile   = "HODOR_ACTIVE_PROFILE"
 )
 
 // StaticCredentialVars are the variables holding static role credentials.
 var StaticCredentialVars = []string{AccessKeyID, SecretAccessKey, SessionToken, Expiration}
 
-// AllVars lists every variable lieuwe sets, in output order.
+// AllVars lists every variable hodor sets, in output order.
 var AllVars = []string{AccessKeyID, SecretAccessKey, SessionToken, Profile, Region, DefaultRegion, Expiration, ActiveProfile}
 
 // Quote single-quotes s for POSIX shells. Each embedded single quote closes
@@ -80,7 +80,7 @@ type Var struct {
 // AssumeVars returns the variables for a full role assumption, in output
 // order, plus the names to remove (the region vars when region is empty).
 // It is the single source of the variable set, shared by the shell assume
-// path (AssumeScript) and `lieuwe exec`.
+// path (AssumeScript) and `hodor exec`.
 func AssumeVars(profile, region string, c Credentials) (set []Var, unset []string) {
 	set = []Var{
 		{AccessKeyID, c.AccessKeyID},
@@ -111,7 +111,7 @@ func AssumeScript(profile, region string, c Credentials) *Script {
 	return s
 }
 
-// ChildEnv returns environ with every lieuwe-managed variable, the legacy
+// ChildEnv returns environ with every hodor-managed variable, the legacy
 // AWS_SECURITY_TOKEN, AWS_DEFAULT_PROFILE and the given extra names removed,
 // followed by the set variables. Existing credentials are thus replaced,
 // never duplicated.
@@ -137,7 +137,7 @@ func ChildEnv(environ []string, set []Var, remove ...string) []string {
 }
 
 // ProfileOnlyScript exports AWS_PROFILE, the region vars and
-// LIEUWE_ACTIVE_PROFILE and unsets the static credential vars, so SDKs
+// HODOR_ACTIVE_PROFILE and unsets the static credential vars, so SDKs
 // resolve credentials from the profile's sso_* settings themselves.
 func ProfileOnlyScript(profile, region string) *Script {
 	s := &Script{}
@@ -148,7 +148,7 @@ func ProfileOnlyScript(profile, region string) *Script {
 	return s
 }
 
-// UnsetScript unsets every variable lieuwe manages.
+// UnsetScript unsets every variable hodor manages.
 func UnsetScript() *Script {
 	s := &Script{}
 	s.Unset(AllVars...)
@@ -179,15 +179,15 @@ func ExpiryWarning(profile, expiration string, now time.Time, threshold time.Dur
 		return ""
 	}
 	who := "the active profile"
-	refresh := "lieuwe <profile>"
+	refresh := "hodor <profile>"
 	if profile != "" {
 		who = profile
-		refresh = "lieuwe " + profile
+		refresh = "hodor " + profile
 	}
 	if left <= 0 {
-		return fmt.Sprintf("lieuwe: credentials for %s expired %s ago – run %s to refresh", who, ShortDuration(-left), refresh)
+		return fmt.Sprintf("hodor: credentials for %s expired %s ago – run %s to refresh", who, ShortDuration(-left), refresh)
 	}
-	return fmt.Sprintf("lieuwe: credentials for %s expire in %s – run %s to refresh", who, ShortDuration(left), refresh)
+	return fmt.Sprintf("hodor: credentials for %s expire in %s – run %s to refresh", who, ShortDuration(left), refresh)
 }
 
 // ShortDuration renders a positive duration compactly: 42s, 37m, 1h05m, 3d.

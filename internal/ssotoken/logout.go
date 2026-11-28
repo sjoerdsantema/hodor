@@ -11,7 +11,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sso"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/paths"
 )
 
 // RevokeTimeout bounds the sso:Logout call made by Logout.

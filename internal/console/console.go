@@ -22,7 +22,7 @@ import (
 const FederationEndpoint = "https://signin.aws.amazon.com/federation"
 
 // Issuer is shown by AWS as the origin of the console session.
-const Issuer = "lieuwe"
+const Issuer = "hodor"
 
 // DefaultService is the console home page.
 const DefaultService = "console"

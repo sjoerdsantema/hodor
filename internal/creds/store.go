@@ -10,17 +10,17 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/paths"
 	"github.com/zalando/go-keyring"
 )
 
 // KeychainService is the macOS Keychain service name under which role
 // credentials are stored (account = profile name).
-const KeychainService = "lieuwe"
+const KeychainService = "hodor"
 
 // BackendEnv selects the credential store backend. "file" stores JSON files
-// under LieuweHome()/cache/creds; anything else uses the macOS Keychain.
-const BackendEnv = "LIEUWE_CREDS_BACKEND"
+// under HodorHome()/cache/creds; anything else uses the macOS Keychain.
+const BackendEnv = "HODOR_CREDS_BACKEND"
 
 // Store persists role credentials per profile name.
 type Store interface {
@@ -35,10 +35,10 @@ type Store interface {
 	deleteRest() (int, error)
 }
 
-// NewStore returns the store selected by LIEUWE_CREDS_BACKEND.
+// NewStore returns the store selected by HODOR_CREDS_BACKEND.
 func NewStore() Store {
 	if os.Getenv(BackendEnv) == "file" {
-		return fileStore{dir: filepath.Join(paths.LieuweHome(), "cache", "creds")}
+		return fileStore{dir: filepath.Join(paths.HodorHome(), "cache", "creds")}
 	}
 	return keychainStore{}
 }
@@ -84,7 +84,7 @@ func (keychainStore) Delete(profile string) (bool, error) {
 }
 
 // deleteRest removes all items under KeychainService (go-keyring loops
-// `security delete-generic-password -s lieuwe` until none is left).
+// `security delete-generic-password -s hodor` until none is left).
 func (keychainStore) deleteRest() (int, error) {
 	if err := keyring.DeleteAll(KeychainService); err != nil && !errors.Is(err, keyring.ErrNotFound) {
 		return 0, fmt.Errorf("deleting credentials from Keychain: %w", err)
@@ -158,7 +158,7 @@ func (s fileStore) Delete(profile string) (bool, error) {
 }
 
 // deleteRest removes every *.json entry (and leftover temp files) in the
-// cache dir. Only files in that lieuwe-owned dir are touched.
+// cache dir. Only files in that hodor-owned dir are touched.
 func (s fileStore) deleteRest() (int, error) {
 	entries, err := os.ReadDir(s.dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -191,10 +191,10 @@ func ClearCache(profileNames []string) (int, error) {
 	return clearCache(NewStore(), profileNames)
 }
 
-// ClearAll deletes every lieuwe role credential from the active store: first
+// ClearAll deletes every hodor role credential from the active store: first
 // the entries of knownProfiles (counted), then everything else the backend
 // holds (all files in the cache dir, or all Keychain items under service
-// `lieuwe`). It returns the number of entries it could count.
+// `hodor`). It returns the number of entries it could count.
 func ClearAll(knownProfiles []string) (int, error) {
 	store := NewStore()
 	n, err := clearCache(store, knownProfiles)

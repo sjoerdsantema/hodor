@@ -6,9 +6,9 @@ import (
 	"os"
 	"text/tabwriter"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
-	"github.com/sjoerdsantema/lieuwe/internal/state"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/state"
 	"github.com/spf13/cobra"
 )
 

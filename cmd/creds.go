@@ -7,9 +7,9 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/creds"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/creds"
+	"github.com/sjoerdsantema/hodor/internal/paths"
 	"github.com/spf13/cobra"
 )
 
@@ -30,10 +30,10 @@ var credsCmd = &cobra.Command{
 	Long: `Print temporary role credentials for an SSO profile in the AWS
 credential_process format (Version 1) on stdout.
 
-Credentials are cached in the macOS Keychain (service "lieuwe") and reused
+Credentials are cached in the macOS Keychain (service "hodor") and reused
 while at least 5 minutes remain. Use it from ~/.aws/config as:
 
-  credential_process = lieuwe creds <profile>`,
+  credential_process = hodor creds <profile>`,
 	Args:              cobra.ExactArgs(1),
 	ValidArgsFunction: completeProfiles,
 	RunE: func(cmd *cobra.Command, args []string) error {

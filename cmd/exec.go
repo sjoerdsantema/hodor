@@ -8,8 +8,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/sjoerdsantema/lieuwe/internal/creds"
-	"github.com/sjoerdsantema/lieuwe/internal/shellenv"
+	"github.com/sjoerdsantema/hodor/internal/creds"
+	"github.com/sjoerdsantema/hodor/internal/shellenv"
 	"github.com/spf13/cobra"
 )
 
@@ -23,15 +23,15 @@ the current shell. Works without the shell wrapper.
 
 The command gets AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN,
 AWS_PROFILE, AWS_REGION, AWS_DEFAULT_REGION, AWS_CREDENTIAL_EXPIRATION and
-LIEUWE_ACTIVE_PROFILE; AWS credential variables already in the environment are
-replaced. lieuwe is replaced by the command, so its exit code, signals and
+HODOR_ACTIVE_PROFILE; AWS credential variables already in the environment are
+replaced. hodor is replaced by the command, so its exit code, signals and
 stdin/stdout/stderr pass through unchanged.
 
 Without a profile (or with an inexact name) a searchable list opens when a
 terminal is available.
 
-  lieuwe exec my-profile -- aws sts get-caller-identity
-  lieuwe exec my-profile -r us-east-1 -- ./deploy.sh`,
+  hodor exec my-profile -- aws sts get-caller-identity
+  hodor exec my-profile -r us-east-1 -- ./deploy.sh`,
 	Args:              cobra.ArbitraryArgs,
 	ValidArgsFunction: completeExecProfile,
 	SilenceUsage:      true,
@@ -48,11 +48,11 @@ func runExec(cmd *cobra.Command, args []string) error {
 	if dash < 0 || dash > 1 || dash == len(args) {
 		switch {
 		case dash < 0:
-			fmt.Fprintln(os.Stderr, "lieuwe: put -- before the command to run")
+			fmt.Fprintln(os.Stderr, "hodor: put -- before the command to run")
 		case dash > 1:
-			fmt.Fprintln(os.Stderr, "lieuwe: exec takes at most one profile before --")
+			fmt.Fprintln(os.Stderr, "hodor: exec takes at most one profile before --")
 		default:
-			fmt.Fprintln(os.Stderr, "lieuwe: missing command after --")
+			fmt.Fprintln(os.Stderr, "hodor: missing command after --")
 		}
 		fmt.Fprint(os.Stderr, cmd.UsageString())
 		cmd.SilenceErrors = true
@@ -77,7 +77,7 @@ func runExec(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	set, unset := shellenv.AssumeVars(p.Name, profileRegion(execRegion, p), shellCreds(c))
-	// LIEUWE_SHELL would make a nested lieuwe believe its stdout is eval'd.
+	// HODOR_SHELL would make a nested hodor believe its stdout is eval'd.
 	env := shellenv.ChildEnv(os.Environ(), set, append(unset, shellEnv)...)
 	rememberProfile(p.Name)
 

@@ -1,4 +1,4 @@
-// Package paths resolves the filesystem locations lieuwe reads and writes,
+// Package paths resolves the filesystem locations hodor reads and writes,
 // honouring environment variable overrides.
 package paths
 
@@ -14,16 +14,16 @@ func AWSConfigFile() string {
 	return fromEnv("AWS_CONFIG_FILE", filepath.Join("~", ".aws", "config"))
 }
 
-// LieuweHome returns lieuwe's state directory. It honours LIEUWE_HOME and
-// defaults to ~/.lieuwe.
-func LieuweHome() string {
-	return fromEnv("LIEUWE_HOME", filepath.Join("~", ".lieuwe"))
+// HodorHome returns hodor's state directory. It honours HODOR_HOME and
+// defaults to ~/.hodor.
+func HodorHome() string {
+	return fromEnv("HODOR_HOME", filepath.Join("~", ".hodor"))
 }
 
 // SSOCacheDir returns the SSO token cache directory shared with the AWS CLI.
-// It honours LIEUWE_SSO_CACHE_DIR and defaults to ~/.aws/sso/cache.
+// It honours HODOR_SSO_CACHE_DIR and defaults to ~/.aws/sso/cache.
 func SSOCacheDir() string {
-	return fromEnv("LIEUWE_SSO_CACHE_DIR", filepath.Join("~", ".aws", "sso", "cache"))
+	return fromEnv("HODOR_SSO_CACHE_DIR", filepath.Join("~", ".aws", "sso", "cache"))
 }
 
 func fromEnv(key, def string) string {

@@ -8,7 +8,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ssooidc"
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
 )
 
 // MinValidity is the minimum remaining lifetime for a cached token to be
@@ -16,7 +16,7 @@ import (
 const MinValidity = 5 * time.Minute
 
 // ErrLoginRequired means there is no usable cached SSO token and the user
-// has to run `lieuwe login`.
+// has to run `hodor login`.
 var ErrLoginRequired = errors.New("SSO login required")
 
 // GetValidToken returns the cached SSO access token for the profile's SSO
@@ -51,9 +51,9 @@ func GetValidTokenFor(ctx context.Context, t Target) (Token, error) {
 }
 
 func loginRequired(t Target, reason string) error {
-	hint := "lieuwe login"
+	hint := "hodor login"
 	if t.SessionName != "" {
-		hint = "lieuwe login --session " + t.SessionName
+		hint = "hodor login --session " + t.SessionName
 	}
 	return fmt.Errorf("%w: %s for %s; run `%s`", ErrLoginRequired, reason, t, hint)
 }

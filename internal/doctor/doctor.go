@@ -1,4 +1,4 @@
-// Package doctor diagnoses a lieuwe installation: the binary, the AWS
+// Package doctor diagnoses a hodor installation: the binary, the AWS
 // config, the shell wrapper, cached SSO sessions and file permissions. It
 // only reads local state; it never calls the network or starts a login.
 package doctor
@@ -15,11 +15,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/buildinfo"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
-	"github.com/sjoerdsantema/lieuwe/internal/shellenv"
-	"github.com/sjoerdsantema/lieuwe/internal/ssotoken"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/buildinfo"
+	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/shellenv"
+	"github.com/sjoerdsantema/hodor/internal/ssotoken"
 )
 
 // Status is the outcome of a check.
@@ -63,7 +63,7 @@ func Run() []Check {
 			Name:    "aws_config",
 			Status:  Fail,
 			Message: err.Error(),
-			Fix:     "create it or run `lieuwe sync`",
+			Fix:     "create it or run `hodor sync`",
 		})
 	} else {
 		checks = append(checks, Check{Name: "aws_config", Status: OK, Message: cfgPath})
@@ -83,12 +83,12 @@ func checkVersion() Check {
 	c := Check{
 		Name:    "version",
 		Status:  OK,
-		Message: fmt.Sprintf("lieuwe %s (%s, %s) %s/%s", buildinfo.Version, buildinfo.Commit, buildinfo.Date, runtime.GOOS, runtime.GOARCH),
+		Message: fmt.Sprintf("hodor %s (%s, %s) %s/%s", buildinfo.Version, buildinfo.Commit, buildinfo.Date, runtime.GOOS, runtime.GOARCH),
 	}
 	if runtime.GOOS != "darwin" {
 		c.Status = Fail
-		c.Message += "; lieuwe only supports macOS"
-		c.Fix = "run lieuwe on macOS"
+		c.Message += "; hodor only supports macOS"
+		c.Fix = "run hodor on macOS"
 	}
 	return c
 }
@@ -99,15 +99,15 @@ func checkBinaryPath() Check {
 	if err == nil {
 		self = resolve(self)
 	}
-	found, lookErr := exec.LookPath("lieuwe")
+	found, lookErr := exec.LookPath("hodor")
 	switch {
 	case lookErr != nil:
 		c.Status = Warn
-		c.Message = "lieuwe is not on PATH"
+		c.Message = "hodor is not on PATH"
 		if err == nil {
 			c.Message += " (running " + self + ")"
 		}
-		c.Fix = "install with `brew install sjoerdsantema/tap/lieuwe` or add its directory to PATH"
+		c.Fix = "install with `brew install sjoerdsantema/tap/hodor` or add its directory to PATH"
 	case err != nil:
 		c.Status = Warn
 		c.Message = "cannot determine the running executable: " + err.Error()
@@ -115,7 +115,7 @@ func checkBinaryPath() Check {
 		onPath := resolve(found)
 		if onPath != self {
 			c.Status = Warn
-			c.Message = fmt.Sprintf("PATH resolves lieuwe to %s, but this is %s (stale copy?)", onPath, self)
+			c.Message = fmt.Sprintf("PATH resolves hodor to %s, but this is %s (stale copy?)", onPath, self)
 			c.Fix = "remove the other copy or reorder PATH so both are the same binary"
 		} else {
 			c.Status = OK
@@ -141,7 +141,7 @@ func checkProfiles(profiles []awsconfig.Profile, cfgPath string) Check {
 			Name:    "sso_profiles",
 			Status:  Fail,
 			Message: "no SSO profiles in " + cfgPath,
-			Fix:     "add an [sso-session NAME] section and run `lieuwe sync`, or add SSO profiles by hand",
+			Fix:     "add an [sso-session NAME] section and run `hodor sync`, or add SSO profiles by hand",
 		}
 	}
 	return Check{Name: "sso_profiles", Status: OK, Message: plural(len(profiles), "SSO profile", "SSO profiles")}
@@ -190,7 +190,7 @@ func checkTokens(profiles []awsconfig.Profile, sessions []awsconfig.Session, now
 	var checks []Check
 	for _, s := range sessions {
 		if used[s.Name] {
-			checks = append(checks, tokenCheck("sso_token:"+s.Name, ssotoken.TargetForSession(s), "lieuwe login --session "+shQuote(s.Name), now))
+			checks = append(checks, tokenCheck("sso_token:"+s.Name, ssotoken.TargetForSession(s), "hodor login --session "+shQuote(s.Name), now))
 		}
 	}
 	urls := make([]string, 0, len(legacy))
@@ -200,7 +200,7 @@ func checkTokens(profiles []awsconfig.Profile, sessions []awsconfig.Session, now
 	sort.Strings(urls)
 	for _, u := range urls {
 		p := legacy[u]
-		checks = append(checks, tokenCheck("sso_token:"+u, ssotoken.TargetForProfile(p), "lieuwe login --profile "+shQuote(p.Name), now))
+		checks = append(checks, tokenCheck("sso_token:"+u, ssotoken.TargetForProfile(p), "hodor login --profile "+shQuote(p.Name), now))
 	}
 	return checks
 }
@@ -219,9 +219,9 @@ func tokenCheck(name string, t ssotoken.Target, login string, now time.Time) Che
 		exp := tok.Expiry()
 		switch {
 		case exp.IsZero():
-			c.Message = "token has no valid expiry – run lieuwe login"
+			c.Message = "token has no valid expiry – run hodor login"
 		case !exp.After(now):
-			c.Message = "expired – run lieuwe login"
+			c.Message = "expired – run hodor login"
 		default:
 			c.Status = OK
 			c.Fix = ""
@@ -248,31 +248,31 @@ func checkShellWrapper() Check {
 		rcFiles = []string{filepath.Join(home, ".bash_profile"), filepath.Join(home, ".bashrc")}
 	default:
 		c.Status = Warn
-		c.Message = fmt.Sprintf("unsupported shell %q ($SHELL); lieuwe init supports zsh and bash", os.Getenv("SHELL"))
-		c.Fix = `add eval "$(command lieuwe init zsh)" (or bash) to the rc file of a supported shell`
+		c.Message = fmt.Sprintf("unsupported shell %q ($SHELL); hodor init supports zsh and bash", os.Getenv("SHELL"))
+		c.Fix = `add eval "$(command hodor init zsh)" (or bash) to the rc file of a supported shell`
 		return c
 	}
 
 	for _, f := range rcFiles {
 		data, err := os.ReadFile(f)
-		if err == nil && strings.Contains(string(data), "lieuwe init") {
+		if err == nil && strings.Contains(string(data), "hodor init") {
 			c.Status = OK
-			c.Message = shell + ": " + f + " contains lieuwe init"
+			c.Message = shell + ": " + f + " contains hodor init"
 			return c
 		}
 	}
 	c.Status = Warn
-	c.Message = fmt.Sprintf("%s: no `lieuwe init` line in %s", shell, strings.Join(rcFiles, " or "))
-	c.Fix = fmt.Sprintf(`add eval "$(command lieuwe init %s)" to %s and open a new shell`, shell, rcFiles[len(rcFiles)-1])
+	c.Message = fmt.Sprintf("%s: no `hodor init` line in %s", shell, strings.Join(rcFiles, " or "))
+	c.Fix = fmt.Sprintf(`add eval "$(command hodor init %s)" to %s and open a new shell`, shell, rcFiles[len(rcFiles)-1])
 	return c
 }
 
-// checkCachePermissions walks LieuweHome() (settings, state.json and the
+// checkCachePermissions walks HodorHome() (settings, state.json and the
 // file credential cache) and flags directories accessible by group/others
 // and files that are not 0600.
 func checkCachePermissions() Check {
 	c := Check{Name: "cache_permissions"}
-	home := paths.LieuweHome()
+	home := paths.HodorHome()
 	if _, err := os.Stat(home); errors.Is(err, fs.ErrNotExist) {
 		c.Status = OK
 		c.Message = home + " does not exist yet"
@@ -333,7 +333,7 @@ func checkAWSCLI() Check {
 		return Check{
 			Name:    "aws_cli",
 			Status:  Warn,
-			Message: "aws not found on PATH (optional; lieuwe does not need it)",
+			Message: "aws not found on PATH (optional; hodor does not need it)",
 			Fix:     "brew install awscli",
 		}
 	}

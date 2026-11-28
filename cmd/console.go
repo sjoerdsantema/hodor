@@ -7,11 +7,11 @@ import (
 	"os/signal"
 	"strings"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/browser"
-	"github.com/sjoerdsantema/lieuwe/internal/console"
-	"github.com/sjoerdsantema/lieuwe/internal/creds"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/browser"
+	"github.com/sjoerdsantema/hodor/internal/console"
+	"github.com/sjoerdsantema/hodor/internal/creds"
+	"github.com/sjoerdsantema/hodor/internal/paths"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -38,10 +38,10 @@ The browser is --browser, else the browser setting, else the system default.
 --isolate (or the browser_isolation setting) opens chrome, brave or edge with
 a separate user-data dir per profile, so consoles of different accounts can
 be signed in side by side.`,
-	Example: `  lieuwe console acme-dev/AdminAccess-111111111111
-  lieuwe console acme-dev --service s3 --region eu-west-1
-  lieuwe console acme-dev --browser chrome --isolate
-  lieuwe console acme-dev --url | pbcopy`,
+	Example: `  hodor console acme-dev/AdminAccess-111111111111
+  hodor console acme-dev --service s3 --region eu-west-1
+  hodor console acme-dev --browser chrome --isolate
+  hodor console acme-dev --url | pbcopy`,
 	Args:              cobra.MaximumNArgs(1),
 	ValidArgsFunction: completeProfiles,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -59,7 +59,7 @@ be signed in side by side.`,
 	},
 }
 
-// Browser flags, shared by `lieuwe console` and the root -c path.
+// Browser flags, shared by `hodor console` and the root -c path.
 var (
 	browserFlag string
 	isolateFlag bool
@@ -67,7 +67,7 @@ var (
 
 func addBrowserFlags(f *pflag.FlagSet) {
 	f.StringVar(&browserFlag, "browser", "", "browser to open the console in: "+strings.Join(browser.Names(), ", ")+" (default: the browser setting, else the system default)")
-	f.BoolVar(&isolateFlag, "isolate", false, "use a separate browser profile per lieuwe profile (chrome, brave, edge; default: the browser_isolation setting)")
+	f.BoolVar(&isolateFlag, "isolate", false, "use a separate browser profile per hodor profile (chrome, brave, edge; default: the browser_isolation setting)")
 }
 
 // browserChoice applies the precedence flag > settings > default (system
@@ -116,9 +116,9 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 		}
 	} else {
 		if w := browser.Warning(browserName, isolate); w != "" {
-			fmt.Fprintf(os.Stderr, "lieuwe: warning: %s\n", w)
+			fmt.Fprintf(os.Stderr, "hodor: warning: %s\n", w)
 		}
-		argv, err := browser.Command(browserName, isolate, p.Name, loginURL, paths.LieuweHome())
+		argv, err := browser.Command(browserName, isolate, p.Name, loginURL, paths.HodorHome())
 		if err != nil {
 			return err
 		}

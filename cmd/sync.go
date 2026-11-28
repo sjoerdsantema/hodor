@@ -8,11 +8,11 @@ import (
 	"os/signal"
 	"strings"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
-	"github.com/sjoerdsantema/lieuwe/internal/settings"
-	"github.com/sjoerdsantema/lieuwe/internal/ssotoken"
-	ssosync "github.com/sjoerdsantema/lieuwe/internal/sync"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/settings"
+	"github.com/sjoerdsantema/hodor/internal/ssotoken"
+	ssosync "github.com/sjoerdsantema/hodor/internal/sync"
 	"github.com/spf13/cobra"
 )
 
@@ -37,9 +37,9 @@ sso-session and are written between the lines
 Only that block is rewritten. A role already covered by a hand-written
 profile (same account id, role name and sso-session or start URL) is skipped
 and reported. Before writing, the config file is backed up to
-<config>.lieuwe-backup-<timestamp>.
+<config>.hodor-backup-<timestamp>.
 
-Requires a valid SSO token: run ` + "`lieuwe login`" + ` first.`,
+Requires a valid SSO token: run ` + "`hodor login`" + ` first.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		configPath := paths.AWSConfigFile()
@@ -111,7 +111,7 @@ func syncTarget(configPath string) (awsconfig.Session, error) {
 	}
 	switch len(sessions) {
 	case 0:
-		return awsconfig.Session{}, fmt.Errorf("no [sso-session NAME] section in %s; lieuwe sync needs one to reference from generated profiles", configPath)
+		return awsconfig.Session{}, fmt.Errorf("no [sso-session NAME] section in %s; hodor sync needs one to reference from generated profiles", configPath)
 	case 1:
 		return sessions[0], nil
 	}

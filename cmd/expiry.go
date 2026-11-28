@@ -5,8 +5,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/sjoerdsantema/lieuwe/internal/creds"
-	"github.com/sjoerdsantema/lieuwe/internal/shellenv"
+	"github.com/sjoerdsantema/hodor/internal/creds"
+	"github.com/sjoerdsantema/hodor/internal/shellenv"
 	"github.com/spf13/cobra"
 )
 

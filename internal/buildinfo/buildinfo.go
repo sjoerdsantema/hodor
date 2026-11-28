@@ -1,5 +1,5 @@
 // Package buildinfo holds version metadata injected at build time via
-// -ldflags "-X github.com/sjoerdsantema/lieuwe/internal/buildinfo.Version=...".
+// -ldflags "-X github.com/sjoerdsantema/hodor/internal/buildinfo.Version=...".
 package buildinfo
 
 var (

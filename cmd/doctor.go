@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/sjoerdsantema/lieuwe/internal/doctor"
+	"github.com/sjoerdsantema/hodor/internal/doctor"
 	"github.com/spf13/cobra"
 )
 
@@ -13,10 +13,10 @@ var doctorJSON bool
 
 var doctorCmd = &cobra.Command{
 	Use:   "doctor",
-	Short: "Check the lieuwe installation, AWS config, shell wrapper and SSO sessions",
-	Long: `Check the lieuwe setup and print what to fix: the binary on PATH, the AWS
+	Short: "Check the hodor installation, AWS config, shell wrapper and SSO sessions",
+	Long: `Check the hodor setup and print what to fix: the binary on PATH, the AWS
 config and its SSO profiles and sessions, the shell wrapper line in your rc
-file, cached SSO tokens, permissions of the files under ~/.lieuwe, and
+file, cached SSO tokens, permissions of the files under ~/.hodor, and
 whether the (optional) AWS CLI is installed.
 
 Only local files are read: no network calls are made and no login is

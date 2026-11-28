@@ -14,8 +14,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/sso"
 	ssotypes "github.com/aws/aws-sdk-go-v2/service/sso/types"
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/ssotoken"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/ssotoken"
 	"golang.org/x/term"
 )
 
@@ -79,7 +79,7 @@ func Get(ctx context.Context, p awsconfig.Profile, opts Options) (Credentials, e
 		if out == nil {
 			out = os.Stderr
 		}
-		fmt.Fprintf(out, "lieuwe: %v\n", err)
+		fmt.Fprintf(out, "hodor: %v\n", err)
 		if _, lerr := ssotoken.Login(ctx, ssotoken.TargetForProfile(p), ssotoken.LoginOptions{Out: out}); lerr != nil {
 			return Credentials{}, lerr
 		}
@@ -110,7 +110,7 @@ func fetch(ctx context.Context, p awsconfig.Profile) (Credentials, error) {
 	if err != nil {
 		var unauth *ssotypes.UnauthorizedException
 		if errors.As(err, &unauth) {
-			return Credentials{}, fmt.Errorf("%w: the SSO portal rejected the cached token; run `lieuwe login`", ssotoken.ErrLoginRequired)
+			return Credentials{}, fmt.Errorf("%w: the SSO portal rejected the cached token; run `hodor login`", ssotoken.ErrLoginRequired)
 		}
 		return Credentials{}, fmt.Errorf("getting role credentials for %s (%s in %s): %w", p.Name, p.RoleName, p.AccountID, err)
 	}

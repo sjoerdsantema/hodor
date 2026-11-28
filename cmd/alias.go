@@ -7,9 +7,9 @@ import (
 	"sort"
 	"text/tabwriter"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
-	"github.com/sjoerdsantema/lieuwe/internal/settings"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/settings"
 	"github.com/spf13/cobra"
 )
 
@@ -19,14 +19,14 @@ var aliasCmd = &cobra.Command{
 	Use:   "alias",
 	Short: "Manage short aliases for profile names",
 	Long: `Manage short aliases for long profile names. Aliases are stored in the
-[aliases] section of lieuwe's settings file (~/.lieuwe/config) and work
+[aliases] section of hodor's settings file (~/.hodor/config) and work
 wherever a profile is accepted:
 
-  lieuwe alias set dev acme-dev/AdminAccess-111111111111
-  lieuwe dev
-  lieuwe console dev
-  lieuwe exec dev -- aws sts get-caller-identity
-  lieuwe creds dev
+  hodor alias set dev acme-dev/AdminAccess-111111111111
+  hodor dev
+  hodor console dev
+  hodor exec dev -- aws sts get-caller-identity
+  hodor creds dev
 
 AWS_PROFILE is always set to the real profile name. A real profile name
 takes precedence over an alias.`,
@@ -47,7 +47,7 @@ var aliasSetCmd = &cobra.Command{
 		}
 		for _, w := range passThroughWords() {
 			if alias == w {
-				return fmt.Errorf("alias %q collides with the lieuwe command %q", alias, w)
+				return fmt.Errorf("alias %q collides with the hodor command %q", alias, w)
 			}
 		}
 		configPath := paths.AWSConfigFile()
@@ -71,7 +71,7 @@ var aliasSetCmd = &cobra.Command{
 		if err := f.Save(); err != nil {
 			return err
 		}
-		fmt.Fprintf(os.Stderr, "lieuwe: alias %s -> %s\n", alias, target)
+		fmt.Fprintf(os.Stderr, "hodor: alias %s -> %s\n", alias, target)
 		return nil
 	},
 }

@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	clientName         = "lieuwe"
+	clientName         = "hodor"
 	deviceCodeGrant    = "urn:ietf:params:oauth:grant-type:device_code"
 	defaultInterval    = 5 * time.Second
 	slowDownIncrement  = 5 * time.Second
@@ -80,7 +80,7 @@ func Login(ctx context.Context, t Target, opts LoginOptions) (Token, error) {
 
 	for {
 		if time.Now().After(deadline) {
-			return Token{}, errors.New("device authorization expired before it was approved; run `lieuwe login` again")
+			return Token{}, errors.New("device authorization expired before it was approved; run `hodor login` again")
 		}
 		select {
 		case <-ctx.Done():
@@ -106,7 +106,7 @@ func Login(ctx context.Context, t Target, opts LoginOptions) (Token, error) {
 				interval += slowDownIncrement
 				continue
 			case errors.As(err, &expired):
-				return Token{}, errors.New("device authorization expired before it was approved; run `lieuwe login` again")
+				return Token{}, errors.New("device authorization expired before it was approved; run `hodor login` again")
 			case errors.As(err, &denied):
 				return Token{}, errors.New("device authorization was denied")
 			default:

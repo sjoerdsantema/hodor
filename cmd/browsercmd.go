@@ -5,20 +5,20 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/browser"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/browser"
+	"github.com/sjoerdsantema/hodor/internal/paths"
 	"github.com/spf13/cobra"
 )
 
 var browserCmdProfile string
 
-// browserCmdCmd prints the argv `lieuwe console` would run, with the URL
+// browserCmdCmd prints the argv `hodor console` would run, with the URL
 // replaced by a placeholder. Diagnostic only: no network, no credentials,
 // no browser, nothing created on disk.
 var browserCmdCmd = &cobra.Command{
 	Use:    "__browser-cmd --profile P [--browser b] [--isolate]",
-	Short:  "Print the browser command lieuwe console would run, as JSON",
+	Short:  "Print the browser command hodor console would run, as JSON",
 	Hidden: true,
 	Args:   cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -40,9 +40,9 @@ var browserCmdCmd = &cobra.Command{
 			return err
 		}
 		if w := browser.Warning(b, isolate); w != "" {
-			fmt.Fprintf(os.Stderr, "lieuwe: warning: %s\n", w)
+			fmt.Fprintf(os.Stderr, "hodor: warning: %s\n", w)
 		}
-		argv, err := browser.Command(b, isolate, p.Name, browser.URLPlaceholder, paths.LieuweHome())
+		argv, err := browser.Command(b, isolate, p.Name, browser.URLPlaceholder, paths.HodorHome())
 		if err != nil {
 			return err
 		}

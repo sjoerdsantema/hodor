@@ -5,9 +5,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
-	"github.com/sjoerdsantema/lieuwe/internal/settings"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/settings"
 	"github.com/spf13/cobra"
 )
 
@@ -21,7 +21,7 @@ func completeProfiles(_ *cobra.Command, args []string, toComplete string) ([]str
 	return profileCompletions(toComplete), cobra.ShellCompDirectiveNoFileComp
 }
 
-// completeExecProfile completes the profile of `lieuwe exec [profile] --
+// completeExecProfile completes the profile of `hodor exec [profile] --
 // cmd`: only before `--`. After it the shell's default completion (files)
 // applies to the command being run.
 func completeExecProfile(cmd *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
@@ -31,7 +31,7 @@ func completeExecProfile(cmd *cobra.Command, args []string, toComplete string) (
 	return completeProfiles(cmd, args, toComplete)
 }
 
-// dashTyped reports whether the words of a completion request (`lieuwe
+// dashTyped reports whether the words of a completion request (`hodor
 // __complete <words...> <toComplete>`) contain a `--` before the word being
 // completed. cmd.ArgsLenAtDash() cannot be used here: during completion cobra
 // reports a dash even when none was typed.

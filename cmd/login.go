@@ -7,10 +7,10 @@ import (
 	"os/signal"
 	"strings"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
-	"github.com/sjoerdsantema/lieuwe/internal/settings"
-	"github.com/sjoerdsantema/lieuwe/internal/ssotoken"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/settings"
+	"github.com/sjoerdsantema/hodor/internal/ssotoken"
 	"github.com/spf13/cobra"
 )
 
@@ -25,10 +25,10 @@ var loginCmd = &cobra.Command{
 	Short: "Sign in to the AWS SSO portal and cache the token (shared with the AWS CLI)",
 	Long: `Sign in to an AWS IAM Identity Center (SSO) portal using the device
 authorization flow and cache the SSO token in the AWS CLI v2 token cache
-(~/.aws/sso/cache), so lieuwe and the AWS CLI share the same session.
+(~/.aws/sso/cache), so hodor and the AWS CLI share the same session.
 
-Without flags lieuwe logs in to the sso-session named by the
-default_sso_session setting (see ` + "`lieuwe config`" + `), else the only
+Without flags hodor logs in to the sso-session named by the
+default_sso_session setting (see ` + "`hodor config`" + `), else the only
 sso-session in the AWS config file (or the only legacy start URL when there
 are no sso-sessions).`,
 	Args: cobra.NoArgs,

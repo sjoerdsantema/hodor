@@ -1,4 +1,4 @@
-// Package cmd contains the cobra commands of the lieuwe CLI.
+// Package cmd contains the cobra commands of the hodor CLI.
 package cmd
 
 import (
@@ -8,23 +8,23 @@ import (
 	"os"
 	"os/signal"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/browser"
-	"github.com/sjoerdsantema/lieuwe/internal/buildinfo"
-	"github.com/sjoerdsantema/lieuwe/internal/creds"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
-	"github.com/sjoerdsantema/lieuwe/internal/picker"
-	"github.com/sjoerdsantema/lieuwe/internal/settings"
-	"github.com/sjoerdsantema/lieuwe/internal/shellenv"
-	"github.com/sjoerdsantema/lieuwe/internal/ssotoken"
-	"github.com/sjoerdsantema/lieuwe/internal/state"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/browser"
+	"github.com/sjoerdsantema/hodor/internal/buildinfo"
+	"github.com/sjoerdsantema/hodor/internal/creds"
+	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/picker"
+	"github.com/sjoerdsantema/hodor/internal/settings"
+	"github.com/sjoerdsantema/hodor/internal/shellenv"
+	"github.com/sjoerdsantema/hodor/internal/ssotoken"
+	"github.com/sjoerdsantema/hodor/internal/state"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
 
-// shellEnv is set to "1" by the `lieuwe init` wrapper function when it will
+// shellEnv is set to "1" by the `hodor init` wrapper function when it will
 // eval stdout.
-const shellEnv = "LIEUWE_SHELL"
+const shellEnv = "HODOR_SHELL"
 
 var (
 	assumeUnset       bool
@@ -34,22 +34,22 @@ var (
 )
 
 var rootCmd = &cobra.Command{
-	Use:   "lieuwe [profile]",
+	Use:   "hodor [profile]",
 	Short: "Assume AWS IAM Identity Center (SSO) roles",
 	Long: `Assume AWS IAM Identity Center (SSO) roles in the current shell.
 
 With the shell wrapper installed (add this line to ~/.zshrc, or
 ~/.bash_profile for bash):
 
-  eval "$(command lieuwe init zsh)"
+  eval "$(command hodor init zsh)"
 
-  lieuwe             pick a profile from a searchable list, then assume it
-  lieuwe <profile>   export role credentials for <profile> into this shell
-                     (or an alias, see "lieuwe alias"; an inexact name
+  hodor             pick a profile from a searchable list, then assume it
+  hodor <profile>   export role credentials for <profile> into this shell
+                     (or an alias, see "hodor alias"; an inexact name
                      opens the list filtered on it)
-  lieuwe <profile> -c
+  hodor <profile> -c
                      open the AWS console as <profile> in the browser
-  lieuwe -u          remove them again`,
+  hodor -u          remove them again`,
 	Args:              cobra.MaximumNArgs(1),
 	ValidArgsFunction: completeProfiles,
 	SilenceUsage:      true,
@@ -58,15 +58,15 @@ With the shell wrapper installed (add this line to ~/.zshrc, or
 }
 
 func init() {
-	// Explicitly requested help (--help, `lieuwe help`) goes to stdout so it
+	// Explicitly requested help (--help, `hodor help`) goes to stdout so it
 	// can be piped to grep/less. Errors and usage-on-error go to stderr;
 	// stdout is otherwise reserved for machine-consumable output.
 	rootCmd.SetOut(os.Stdout)
 	rootCmd.SetErr(os.Stderr)
-	rootCmd.SetVersionTemplate(fmt.Sprintf("lieuwe %s (%s, %s)\n", buildinfo.Version, buildinfo.Commit, buildinfo.Date))
+	rootCmd.SetVersionTemplate(fmt.Sprintf("hodor %s (%s, %s)\n", buildinfo.Version, buildinfo.Commit, buildinfo.Date))
 
 	f := rootCmd.Flags()
-	f.BoolVarP(&assumeUnset, "unset", "u", false, "remove lieuwe's AWS variables from the current shell")
+	f.BoolVarP(&assumeUnset, "unset", "u", false, "remove hodor's AWS variables from the current shell")
 	f.StringVarP(&assumeRegion, "region", "r", "", "region to export (default: the profile's region, else the default_region setting, else its SSO region)")
 	f.BoolVar(&assumeProfileOnly, "profile-only", false, "export only AWS_PROFILE and the region; SDKs then refresh credentials from the SSO token themselves")
 	f.BoolVarP(&assumeConsole, "console", "c", false, "open the AWS console for the profile in the browser instead of exporting credentials")
@@ -115,10 +115,10 @@ func runAssume(cmd *cobra.Command, args []string) error {
 	// Opening the console does not change the shell, so it works without
 	// the wrapper too.
 	if !assumeConsole && os.Getenv(shellEnv) != "1" {
-		fmt.Fprint(os.Stderr, `lieuwe: changing the environment of your shell needs the lieuwe shell function.
+		fmt.Fprint(os.Stderr, `hodor: changing the environment of your shell needs the hodor shell function.
 Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and open a new terminal:
 
-  eval "$(command lieuwe init zsh)"
+  eval "$(command hodor init zsh)"
 `)
 		cmd.SilenceErrors = true
 		return errSilent
@@ -130,7 +130,7 @@ Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and op
 		}
 		_, err := shellenv.UnsetScript().WriteTo(os.Stdout)
 		if err == nil {
-			fmt.Fprintln(os.Stderr, "lieuwe: cleared AWS credentials from this shell")
+			fmt.Fprintln(os.Stderr, "hodor: cleared AWS credentials from this shell")
 		}
 		return err
 	}
@@ -181,7 +181,7 @@ Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and op
 
 // selectProfile resolves the profile argument, opening the picker when no
 // profile is given (or it does not match exactly) and a terminal is
-// available. Shared by the assume path and `lieuwe console`.
+// available. Shared by the assume path and `hodor console`.
 func selectProfile(ctx context.Context, cmd *cobra.Command, args []string) (awsconfig.Profile, error) {
 	interactive := picker.Available()
 	if len(args) == 0 && !interactive {
@@ -224,7 +224,7 @@ func selectProfile(ctx context.Context, cmd *cobra.Command, args []string) (awsc
 }
 
 // resolveProfile is the single place where a profile argument is turned into
-// a profile: exact profile name first, then a lieuwe alias. Unknown names
+// a profile: exact profile name first, then a hodor alias. Unknown names
 // wrap awsconfig.ErrProfileNotFound (callers may fall back to the picker); an
 // alias to a missing profile is a *awsconfig.DanglingAliasError.
 func resolveProfile(configPath string, profiles []awsconfig.Profile, name string) (awsconfig.Profile, error) {
@@ -243,7 +243,7 @@ func resolveProfile(configPath string, profiles []awsconfig.Profile, name string
 func loadAliases() map[string]string {
 	f, err := settings.Open()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "lieuwe: warning: ignoring aliases: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hodor: warning: ignoring aliases: %v\n", err)
 		return nil
 	}
 	return f.Aliases()
@@ -261,7 +261,7 @@ func profileRegion(flag string, p awsconfig.Profile) string {
 func loadSettings() settings.Settings {
 	s, err := settings.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "lieuwe: warning: ignoring settings: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hodor: warning: ignoring settings: %v\n", err)
 	}
 	return s
 }
@@ -271,7 +271,7 @@ func loadSettings() settings.Settings {
 // credentials are already on stdout.
 func rememberProfile(name string) {
 	if err := state.RecordUse(name); err != nil {
-		fmt.Fprintf(os.Stderr, "lieuwe: warning: could not save %s: %v\n", state.Path(), err)
+		fmt.Fprintf(os.Stderr, "hodor: warning: could not save %s: %v\n", state.Path(), err)
 	}
 }
 
@@ -285,7 +285,7 @@ func ensureSSOLogin(ctx context.Context, p awsconfig.Profile) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stderr.Fd())) {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "lieuwe: %v\n", err)
+	fmt.Fprintf(os.Stderr, "hodor: %v\n", err)
 	_, err = ssotoken.Login(ctx, ssotoken.TargetForProfile(p), ssotoken.LoginOptions{Out: os.Stderr})
 	return err
 }

@@ -1,6 +1,6 @@
 // Package ssotoken implements the AWS IAM Identity Center (SSO) OIDC device
 // authorization login and a token cache that is compatible with the AWS CLI
-// v2 (~/.aws/sso/cache/<sha1>.json), so lieuwe and the AWS CLI share one
+// v2 (~/.aws/sso/cache/<sha1>.json), so hodor and the AWS CLI share one
 // SSO session.
 package ssotoken
 
@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
-	"github.com/sjoerdsantema/lieuwe/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/paths"
 )
 
 // Target identifies the SSO portal to log in to: either an sso-session
@@ -69,11 +69,11 @@ func (t Target) TokenPath() string {
 	return filepath.Join(paths.SSOCacheDir(), t.CacheKey()+".json")
 }
 
-// registrationPath returns lieuwe's own client registration cache file. It
+// registrationPath returns hodor's own client registration cache file. It
 // is keyed separately from the AWS CLI's registration so neither tool
 // overwrites the other's client.
 func (t Target) registrationPath() string {
-	key := strings.Join([]string{"lieuwe-client", t.Region, t.StartURL, t.SessionName, strings.Join(t.Scopes, ",")}, "|")
+	key := strings.Join([]string{"hodor-client", t.Region, t.StartURL, t.SessionName, strings.Join(t.Scopes, ",")}, "|")
 	return filepath.Join(paths.SSOCacheDir(), sha1Hex(key)+".json")
 }
 
@@ -168,7 +168,7 @@ func writeJSON(path string, v any) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("creating SSO cache dir: %w", err)
 	}
-	f, err := os.CreateTemp(dir, ".lieuwe-*.tmp")
+	f, err := os.CreateTemp(dir, ".hodor-*.tmp")
 	if err != nil {
 		return fmt.Errorf("writing SSO cache: %w", err)
 	}

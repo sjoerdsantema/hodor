@@ -14,7 +14,7 @@ import (
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
+	"github.com/sjoerdsantema/hodor/internal/awsconfig"
 	"golang.org/x/term"
 )
 
@@ -56,7 +56,7 @@ type Options struct {
 // Pick lets the user choose one of profiles and returns its name.
 func Pick(ctx context.Context, profiles []awsconfig.Profile, opts Options) (string, error) {
 	if len(profiles) == 0 {
-		return "", errors.New("no SSO profiles found in the AWS config file (run `lieuwe sync`)")
+		return "", errors.New("no SSO profiles found in the AWS config file (run `hodor sync`)")
 	}
 
 	tty, err := os.Open("/dev/tty")
