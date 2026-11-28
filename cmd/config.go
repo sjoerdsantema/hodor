@@ -15,8 +15,8 @@ var configListJSON bool
 var configCmd = &cobra.Command{
 	Use:   "config",
 	Short: "Show or change lieuwe's settings (~/.lieuwe/config)",
-	Long: `Show or change lieuwe's user settings, stored in LieuweHome()/config
-(~/.lieuwe/config unless LIEUWE_HOME is set).
+	Long: `Show or change lieuwe's user settings, stored in ~/.lieuwe/config
+($LIEUWE_HOME/config when LIEUWE_HOME is set).
 
 Settings:
 ` + settingsHelp(),
