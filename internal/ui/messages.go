@@ -12,8 +12,10 @@ import (
 // UnknownProfileHint is the dim hint printed under an unknown-profile error.
 const UnknownProfileHint = "Hodor? Hodor looked behind every door. Run `hodor profiles` or `hodor sync`."
 
-// stylesForWriter returns the styles for w: colour rules of the file when w
-// is an *os.File, plain text for any other writer.
+// ForWriter returns the styles for w: colour rules of the file when w is an
+// *os.File, plain text for any other writer.
+func ForWriter(w io.Writer) Styles { return stylesForWriter(w) }
+
 func stylesForWriter(w io.Writer) Styles {
 	if f, ok := w.(*os.File); ok {
 		return For(f)

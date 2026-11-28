@@ -3,10 +3,8 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"os/signal"
-	"strings"
 
 	"github.com/sjoerdsantema/hodor/internal/awsconfig"
 	"github.com/sjoerdsantema/hodor/internal/paths"
@@ -78,7 +76,7 @@ Requires a valid SSO token: run ` + "`hodor login`" + ` first.`,
 			return err
 		}
 
-		printSyncReport(os.Stderr, len(roles), rep)
+		ssosync.PrintReport(os.Stderr, len(roles), rep)
 		switch {
 		case syncDryRun:
 			fmt.Fprintln(os.Stderr, "Dry run: nothing written.")
@@ -116,35 +114,6 @@ func syncTarget(configPath string) (awsconfig.Session, error) {
 		return sessions[0], nil
 	}
 	return awsconfig.Session{}, fmt.Errorf("multiple sso-sessions in %s; choose one with --session%s", configPath, sessionList(sessions))
-}
-
-func printSyncReport(w io.Writer, roles int, rep ssosync.Report) {
-	fmt.Fprintf(w, "%d roles found: %d added, %d updated, %d unchanged, %d removed, %d covered, %d adopted, %d skipped (name clash)\n",
-		roles, len(rep.Added), len(rep.Updated), len(rep.Unchanged), len(rep.Removed), len(rep.Covered), len(rep.Adopted), len(rep.Clashes))
-	list := func(label string, names []string) {
-		for _, n := range names {
-			fmt.Fprintf(w, "  %s %s\n", label, n)
-		}
-	}
-	list("+", rep.Added)
-	list("~", rep.Updated)
-	list("-", rep.Removed)
-	for _, c := range rep.Covered {
-		fmt.Fprintf(w, "  = %s covered by %s\n", c.Name, c.By)
-	}
-	for _, a := range rep.Adopted {
-		fmt.Fprintf(w, "  > %s -> %s\n", a.Old, a.New)
-	}
-	for _, c := range rep.Clashes {
-		fmt.Fprintf(w, "  ! %s skipped: %s\n", c.Name, c.Reason)
-	}
-	if len(rep.Stale) > 0 {
-		fmt.Fprintf(w, "%d managed profiles are no longer returned by SSO (kept; use --prune to remove): %s\n",
-			len(rep.Stale), strings.Join(rep.Stale, ", "))
-	}
-	for _, r := range rep.References {
-		fmt.Fprintf(w, "warning: source_profile of %s; update it to the new name\n", r)
-	}
 }
 
 func init() {

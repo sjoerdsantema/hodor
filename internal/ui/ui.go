@@ -234,6 +234,26 @@ func (s Styles) Profile(text string) string { return s.render(s.fg(Frost).Bold(t
 // Code renders a command or snippet the user can copy, in DoorWood.
 func (s Styles) Code(text string) string { return s.render(s.fg(DoorWood), text) }
 
+// Title renders a box or screen title in bold DoorWood.
+func (s Styles) Title(text string) string { return s.render(s.fg(DoorWood).Bold(true), text) }
+
+// BigCode renders a code the user has to type (device codes) in bold Frost.
+func (s Styles) BigCode(text string) string { return s.render(s.fg(Frost).Bold(true), text) }
+
+// Link renders a URL in underlined Frost.
+func (s Styles) Link(text string) string { return s.render(s.fg(Frost).Underline(true), text) }
+
+// Box draws content in a rounded border (DoorWood when colour is on) with
+// one cell of padding. Lines are never wrapped, so long URLs stay copyable.
+// With colour off the border uses the same characters but no escapes.
+func (s Styles) Box(content string) string {
+	st := s.r.NewStyle().Border(lipgloss.RoundedBorder()).Padding(1)
+	if s.r.ColorProfile() != termenv.Ascii {
+		st = st.BorderForeground(DoorWood)
+	}
+	return st.Render(content)
+}
+
 // Swatch renders a full block in colour c.
 func (s Styles) Swatch(c lipgloss.TerminalColor) string { return s.render(s.fg(c), "█") }
 

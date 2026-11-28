@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ssooidc"
 	"github.com/aws/aws-sdk-go-v2/service/ssooidc/types"
+	"github.com/sjoerdsantema/hodor/internal/ui"
 )
 
 const (
@@ -58,16 +59,15 @@ func Login(ctx context.Context, t Target, opts LoginOptions) (Token, error) {
 	if url == "" {
 		url = aws.ToString(auth.VerificationUri)
 	}
-	fmt.Fprintf(out, "Logging in to %s\n", t)
-	fmt.Fprintf(out, "Verification code: %s\n", aws.ToString(auth.UserCode))
+	st := ui.ForWriter(out)
+	note := NoteOpened
 	if opts.NoBrowser {
-		fmt.Fprintf(out, "Open this URL in a browser and approve the request:\n  %s\n", url)
+		note = NoteNoBrowser
 	} else if err := exec.Command("open", url).Run(); err != nil {
-		fmt.Fprintf(out, "Could not open a browser (%v). Open this URL and approve the request:\n  %s\n", err, url)
-	} else {
-		fmt.Fprintf(out, "Opened your browser; if it did not open, visit:\n  %s\n", url)
+		note = fmt.Sprintf(noteCouldNotOpenF, err)
 	}
-	fmt.Fprintln(out, "Waiting for approval...")
+	fmt.Fprintln(out, renderDeviceCode(st, t.String(), aws.ToString(auth.UserCode), url, note))
+	fmt.Fprintln(out, st.Dim(WaitingText))
 
 	interval := time.Duration(auth.Interval) * time.Second
 	if interval <= 0 {
@@ -130,7 +130,7 @@ func Login(ctx context.Context, t Target, opts LoginOptions) (Token, error) {
 		if err := writeToken(t, tok); err != nil {
 			return Token{}, err
 		}
-		fmt.Fprintf(out, "Logged in; SSO session valid until %s\n", tok.Expiry().Local().Format("2006-01-02 15:04"))
+		fmt.Fprintln(out, renderLoggedIn(st, tok.Expiry()))
 		return tok, nil
 	}
 }
