@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
+	"github.com/sjoerdsantema/lieuwe/internal/browser"
 	"github.com/sjoerdsantema/lieuwe/internal/paths"
 	"gopkg.in/ini.v1"
 )
@@ -33,7 +34,7 @@ const (
 const AliasesSection = "aliases"
 
 // Browsers lists the accepted values of the browser setting.
-var Browsers = []string{"default", "chrome", "brave", "edge", "arc", "firefox", "safari"}
+var Browsers = browser.Names()
 
 var (
 	regionRe  = regexp.MustCompile(`^[a-z]{2}(-[a-z]+)+-[0-9]$`)

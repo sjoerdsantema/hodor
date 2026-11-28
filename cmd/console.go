@@ -4,13 +4,16 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
+	"strings"
 
 	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
+	"github.com/sjoerdsantema/lieuwe/internal/browser"
 	"github.com/sjoerdsantema/lieuwe/internal/console"
 	"github.com/sjoerdsantema/lieuwe/internal/creds"
+	"github.com/sjoerdsantema/lieuwe/internal/paths"
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 )
 
 var (
@@ -27,28 +30,68 @@ profile, using the AWS federation sign-in endpoint.
 
 Without a profile (or with an inexact name) a searchable profile list is
 shown. The region is --region, else the profile's region, else the
-default_region setting, else its SSO region. --url prints the sign-in URL to stdout instead of opening it; the
-URL contains a sign-in token, so treat it as a secret.`,
+default_region setting, else its SSO region. --url prints the sign-in URL to
+stdout instead of opening it; the URL contains a sign-in token, so treat it
+as a secret.
+
+The browser is --browser, else the browser setting, else the system default.
+--isolate (or the browser_isolation setting) opens chrome, brave or edge with
+a separate user-data dir per profile, so consoles of different accounts can
+be signed in side by side.`,
 	Example: `  lieuwe console acme-dev/AdminAccess-111111111111
   lieuwe console acme-dev --service s3 --region eu-west-1
+  lieuwe console acme-dev --browser chrome --isolate
   lieuwe console acme-dev --url | pbcopy`,
 	Args:              cobra.MaximumNArgs(1),
 	ValidArgsFunction: completeProfiles,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		b, isolate, err := browserChoice(cmd.Flags())
+		if err != nil {
+			return err
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
 		p, err := selectProfile(ctx, cmd, args)
 		if err != nil {
 			return err
 		}
-		return openConsole(ctx, p, profileRegion(consoleRegion, p), consoleService, consoleURL)
+		return openConsole(ctx, p, profileRegion(consoleRegion, p), consoleService, consoleURL, b, isolate)
 	},
 }
 
-// openConsole signs in to the console as p and opens it with macOS `open`,
-// or prints the URL to stdout when printURL is set. The URL and the
-// credentials are never written to stderr.
-func openConsole(ctx context.Context, p awsconfig.Profile, region, service string, printURL bool) error {
+// Browser flags, shared by `lieuwe console` and the root -c path.
+var (
+	browserFlag string
+	isolateFlag bool
+)
+
+func addBrowserFlags(f *pflag.FlagSet) {
+	f.StringVar(&browserFlag, "browser", "", "browser to open the console in: "+strings.Join(browser.Names(), ", ")+" (default: the browser setting, else the system default)")
+	f.BoolVar(&isolateFlag, "isolate", false, "use a separate browser profile per lieuwe profile (chrome, brave, edge; default: the browser_isolation setting)")
+}
+
+// browserChoice applies the precedence flag > settings > default (system
+// default browser, no isolation) and validates the browser name.
+func browserChoice(f *pflag.FlagSet) (string, bool, error) {
+	s := loadSettings()
+	b, isolate := s.Browser, s.BrowserIsolation
+	if f.Changed("browser") {
+		b = browserFlag
+	}
+	if f.Changed("isolate") {
+		isolate = isolateFlag
+	}
+	b = browser.Normalize(b)
+	if _, err := browser.Command(b, isolate, "", "", ""); err != nil {
+		return "", false, err
+	}
+	return b, isolate, nil
+}
+
+// openConsole signs in to the console as p and opens it in the chosen
+// browser (validated by browserChoice), or prints the URL to stdout when printURL is set. The URL and
+// the credentials are never written to stderr.
+func openConsole(ctx context.Context, p awsconfig.Profile, region, service string, printURL bool, browserName string, isolate bool) error {
 	if _, err := console.BuildDestination(region, service); err != nil {
 		return err
 	}
@@ -72,11 +115,25 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 			return err
 		}
 	} else {
-		if err := exec.Command("open", loginURL).Run(); err != nil {
-			return fmt.Errorf("could not open the browser with `open`: %v", err)
+		if w := browser.Warning(browserName, isolate); w != "" {
+			fmt.Fprintf(os.Stderr, "lieuwe: warning: %s\n", w)
 		}
-		fmt.Fprintf(os.Stderr, "[%s] opened the %s console as %s in %s (%s)\n",
-			p.Name, service, p.RoleName, p.AccountID, region)
+		argv, err := browser.Command(browserName, isolate, p.Name, loginURL, paths.LieuweHome())
+		if err != nil {
+			return err
+		}
+		if err := browser.Open(argv, loginURL); err != nil {
+			return err
+		}
+		where := ""
+		if browserName != browser.Default {
+			where = " with " + browserName
+			if isolate && browser.Supports(browserName) {
+				where += " (isolated profile)"
+			}
+		}
+		fmt.Fprintf(os.Stderr, "[%s] opened the %s console as %s in %s (%s)%s\n",
+			p.Name, service, p.RoleName, p.AccountID, region, where)
 	}
 	rememberProfile(p.Name)
 	return nil
@@ -87,5 +144,6 @@ func init() {
 	f.StringVar(&consoleService, "service", "", "console service to open, e.g. s3, ec2, cloudwatch (default: the console home)")
 	f.StringVarP(&consoleRegion, "region", "r", "", "console region (default: the profile's region, else the default_region setting, else its SSO region)")
 	f.BoolVar(&consoleURL, "url", false, "print the sign-in URL to stdout instead of opening the browser (it contains a sign-in token)")
+	addBrowserFlags(f)
 	rootCmd.AddCommand(consoleCmd)
 }

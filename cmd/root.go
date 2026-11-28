@@ -9,6 +9,7 @@ import (
 	"os/signal"
 
 	"github.com/sjoerdsantema/lieuwe/internal/awsconfig"
+	"github.com/sjoerdsantema/lieuwe/internal/browser"
 	"github.com/sjoerdsantema/lieuwe/internal/buildinfo"
 	"github.com/sjoerdsantema/lieuwe/internal/creds"
 	"github.com/sjoerdsantema/lieuwe/internal/paths"
@@ -69,6 +70,7 @@ func init() {
 	f.StringVarP(&assumeRegion, "region", "r", "", "region to export (default: the profile's region, else the default_region setting, else its SSO region)")
 	f.BoolVar(&assumeProfileOnly, "profile-only", false, "export only AWS_PROFILE and the region; SDKs then refresh credentials from the SSO token themselves")
 	f.BoolVarP(&assumeConsole, "console", "c", false, "open the AWS console for the profile in the browser instead of exporting credentials")
+	addBrowserFlags(f)
 }
 
 // Execute runs the root command and exits non-zero on error.
@@ -99,6 +101,16 @@ func (c exitCode) Error() string { return fmt.Sprintf("exit status %d", int(c)) 
 func runAssume(cmd *cobra.Command, args []string) error {
 	if assumeConsole && (assumeUnset || assumeProfileOnly) {
 		return errors.New("--console cannot be combined with --unset or --profile-only")
+	}
+	if !assumeConsole && (cmd.Flags().Changed("browser") || cmd.Flags().Changed("isolate")) {
+		return errors.New("--browser and --isolate need --console")
+	}
+	browserName, isolate := browser.Default, false
+	if assumeConsole {
+		var err error
+		if browserName, isolate, err = browserChoice(cmd.Flags()); err != nil {
+			return err
+		}
 	}
 	// Opening the console does not change the shell, so it works without
 	// the wrapper too.
@@ -134,7 +146,7 @@ Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and op
 	region := profileRegion(assumeRegion, p)
 	if assumeConsole {
 		// Nothing goes to stdout, so the wrapper evals nothing.
-		return openConsole(ctx, p, region, "", false)
+		return openConsole(ctx, p, region, "", false, browserName, isolate)
 	}
 	regionLabel := region
 	if regionLabel == "" {
