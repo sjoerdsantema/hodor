@@ -138,6 +138,38 @@ func Find(path, name string) (Profile, error) {
 	return Profile{}, fmt.Errorf("%w %q in %s", ErrProfileNotFound, name, path)
 }
 
+// ErrDanglingAlias is returned (wrapped) by Resolve when an alias points to a
+// profile that is not in the config.
+var ErrDanglingAlias = errors.New("alias points to unknown profile")
+
+// DanglingAliasError reports an alias whose target profile does not exist.
+type DanglingAliasError struct {
+	Alias, Profile string
+}
+
+func (e *DanglingAliasError) Error() string {
+	return fmt.Sprintf("alias %q points to unknown profile %q", e.Alias, e.Profile)
+}
+
+func (e *DanglingAliasError) Unwrap() error { return ErrDanglingAlias }
+
+// Resolve finds a profile by exact name first, then via aliases (alias ->
+// profile name). An unknown name yields an error wrapping ErrProfileNotFound;
+// an alias to a missing profile yields a *DanglingAliasError. The returned
+// profile always carries the real profile name.
+func Resolve(profiles []Profile, nameOrAlias string, aliases map[string]string) (Profile, error) {
+	if p, ok := Lookup(profiles, nameOrAlias); ok {
+		return p, nil
+	}
+	if target, ok := aliases[nameOrAlias]; ok {
+		if p, ok := Lookup(profiles, target); ok {
+			return p, nil
+		}
+		return Profile{}, &DanglingAliasError{Alias: nameOrAlias, Profile: target}
+	}
+	return Profile{}, fmt.Errorf("%w %q", ErrProfileNotFound, nameOrAlias)
+}
+
 // Lookup returns the profile with exactly the given name from profiles.
 func Lookup(profiles []Profile, name string) (Profile, bool) {
 	for _, p := range profiles {

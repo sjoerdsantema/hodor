@@ -44,7 +44,8 @@ With the shell wrapper installed (add this line to ~/.zshrc, or
 
   lieuwe             pick a profile from a searchable list, then assume it
   lieuwe <profile>   export role credentials for <profile> into this shell
-                     (an inexact name opens the list filtered on it)
+                     (or an alias, see "lieuwe alias"; an inexact name
+                     opens the list filtered on it)
   lieuwe <profile> -c
                      open the AWS console as <profile> in the browser
   lieuwe -u          remove them again`,
@@ -177,10 +178,14 @@ func selectProfile(ctx context.Context, cmd *cobra.Command, args []string) (awsc
 	}
 
 	configPath := paths.AWSConfigFile()
+	profiles, err := awsconfig.Load(configPath)
+	if err != nil {
+		return awsconfig.Profile{}, err
+	}
 	query := ""
 	if len(args) == 1 {
 		query = args[0]
-		p, err := awsconfig.Find(configPath, args[0])
+		p, err := resolveProfile(configPath, profiles, args[0])
 		if err == nil {
 			return p, nil
 		}
@@ -189,10 +194,6 @@ func selectProfile(ctx context.Context, cmd *cobra.Command, args []string) (awsc
 		}
 	}
 
-	profiles, err := awsconfig.Load(configPath)
-	if err != nil {
-		return awsconfig.Profile{}, err
-	}
 	name, err := picker.Pick(ctx, profiles, picker.Options{Preselect: state.LastProfile(), Query: query})
 	if errors.Is(err, picker.ErrCancelled) {
 		cmd.SilenceErrors = true
@@ -206,6 +207,32 @@ func selectProfile(ctx context.Context, cmd *cobra.Command, args []string) (awsc
 		return awsconfig.Profile{}, fmt.Errorf("%w %q", awsconfig.ErrProfileNotFound, name)
 	}
 	return p, nil
+}
+
+// resolveProfile is the single place where a profile argument is turned into
+// a profile: exact profile name first, then a lieuwe alias. Unknown names
+// wrap awsconfig.ErrProfileNotFound (callers may fall back to the picker); an
+// alias to a missing profile is a *awsconfig.DanglingAliasError.
+func resolveProfile(configPath string, profiles []awsconfig.Profile, name string) (awsconfig.Profile, error) {
+	if p, ok := awsconfig.Lookup(profiles, name); ok {
+		return p, nil
+	}
+	p, err := awsconfig.Resolve(profiles, name, loadAliases())
+	if errors.Is(err, awsconfig.ErrProfileNotFound) {
+		return p, fmt.Errorf("%w in %s", err, configPath)
+	}
+	return p, err
+}
+
+// loadAliases returns the profile aliases from the settings file. An
+// unreadable settings file only warns.
+func loadAliases() map[string]string {
+	f, err := settings.Open()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "lieuwe: warning: ignoring aliases: %v\n", err)
+		return nil
+	}
+	return f.Aliases()
 }
 
 // profileRegion picks the region via settings.ResolveRegion: flag > profile

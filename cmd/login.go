@@ -65,7 +65,11 @@ func loginTarget(configPath string) (ssotoken.Target, error) {
 // logout.
 func resolveTarget(configPath, session, profile string) (ssotoken.Target, error) {
 	if profile != "" {
-		p, err := awsconfig.Find(configPath, profile)
+		profiles, err := awsconfig.Load(configPath)
+		if err != nil {
+			return ssotoken.Target{}, err
+		}
+		p, err := resolveProfile(configPath, profiles, profile)
 		if err != nil {
 			return ssotoken.Target{}, err
 		}

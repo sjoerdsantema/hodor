@@ -25,7 +25,7 @@ type credentialProcessOutput struct {
 }
 
 var credsCmd = &cobra.Command{
-	Use:   "creds <profile>",
+	Use:   "creds <profile|alias>",
 	Short: "Print role credentials as credential_process JSON",
 	Long: `Print temporary role credentials for an SSO profile in the AWS
 credential_process format (Version 1) on stdout.
@@ -36,7 +36,12 @@ while at least 5 minutes remain. Use it from ~/.aws/config as:
   credential_process = lieuwe creds <profile>`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		p, err := awsconfig.Find(paths.AWSConfigFile(), args[0])
+		configPath := paths.AWSConfigFile()
+		profiles, err := awsconfig.Load(configPath)
+		if err != nil {
+			return err
+		}
+		p, err := resolveProfile(configPath, profiles, args[0])
 		if err != nil {
 			return err
 		}

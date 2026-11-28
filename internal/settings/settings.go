@@ -293,6 +293,66 @@ func SyncRegion(flag string, sess awsconfig.Session, s Settings) string {
 	return sess.SSORegion
 }
 
+// aliasRe is the accepted form of an alias name.
+var aliasRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
+
+// ValidateAliasName checks the syntax of an alias name. Collisions with
+// subcommands and profile names are checked by the caller.
+func ValidateAliasName(name string) error {
+	if !aliasRe.MatchString(name) {
+		return fmt.Errorf("invalid alias %q (letters, digits, '.', '_' and '-', starting with a letter or digit)", name)
+	}
+	return nil
+}
+
+func (f *File) aliasSection() *ini.Section {
+	return f.ini.Section(AliasesSection)
+}
+
+// Aliases returns the profile aliases (alias -> profile name). Entries with
+// an empty target are skipped.
+func (f *File) Aliases() map[string]string {
+	m := map[string]string{}
+	if !f.hasAliasSection() {
+		return m
+	}
+	for _, k := range f.aliasSection().Keys() {
+		if v := strings.TrimSpace(k.String()); v != "" {
+			m[k.Name()] = v
+		}
+	}
+	return m
+}
+
+func (f *File) hasAliasSection() bool {
+	s, err := f.ini.GetSection(AliasesSection)
+	return err == nil && s != nil
+}
+
+// SetAlias stores alias -> profile after checking the alias syntax.
+func (f *File) SetAlias(alias, profile string) error {
+	if err := ValidateAliasName(alias); err != nil {
+		return err
+	}
+	profile = strings.TrimSpace(profile)
+	if profile == "" {
+		return errors.New("alias target must not be empty")
+	}
+	f.aliasSection().Key(alias).SetValue(profile)
+	return nil
+}
+
+// RemoveAlias deletes an alias and reports whether it existed.
+func (f *File) RemoveAlias(alias string) bool {
+	if !f.hasAliasSection() {
+		return false
+	}
+	s := f.aliasSection()
+	had := s.HasKey(alias)
+	s.DeleteKey(alias)
+	return had
+}
+
 // CheckKey returns an error naming the known settings when name is not one.
 func CheckKey(name string) error {
 	if _, ok := LookupKey(name); !ok {
