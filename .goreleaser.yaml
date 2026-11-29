@@ -71,14 +71,15 @@ homebrew_casks:
       email: bot@goreleaser.com
     commit_msg_template: "Brew cask update for {{ .ProjectName }} version {{ .Tag }}"
     caveats: |
-      hodor needs a small shell function to change your environment.
-      Add this line to ~/.zshrc (or use `hodor init bash` in ~/.bash_profile):
-
-        eval "$(command hodor init zsh)"
-
-      Then open a new shell and run:
+      Get started with:
 
         hodor login
+        hodor
+
+      The first time, hodor offers to add its shell function to ~/.zshrc
+      (or ~/.bash_profile). To do it yourself, add this line instead:
+
+        eval "$(command hodor init zsh)"
     hooks:
       post:
         # The binary is not notarized; drop the quarantine flag so Gatekeeper

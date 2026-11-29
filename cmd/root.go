@@ -161,11 +161,7 @@ func runAssume(cmd *cobra.Command, args []string) error {
 	// Opening the console does not change the shell, so it works without
 	// the wrapper too.
 	if !assumeConsole && os.Getenv(shellEnv) != "1" {
-		fmt.Fprintf(os.Stderr, `%s changing the environment of your shell needs the hodor shell function.
-Add this line to ~/.zshrc (or ~/.bash_profile for bash, with "init bash") and open a new terminal:
-
-  %s
-`, ui.Prefix(), ui.Code(`eval "$(command hodor init zsh)"`))
+		missingWrapper()
 		cmd.SilenceErrors = true
 		return errSilent
 	}

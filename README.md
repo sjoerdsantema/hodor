@@ -64,6 +64,11 @@ prints a small shell function named `hodor`. The function runs the real binary a
 `export`/`unset` statements it prints. You need it for `hodor <profile>` and `hodor -u`. All
 other commands (`exec`, `console`, `creds`, `login`, …) also work without it.
 
+The easiest way: just run `hodor` in a terminal. The first time, it offers to add the line
+below to your shell startup file (`[Y/n]`). Then open a new terminal.
+
+To add it yourself instead:
+
 **zsh**: add this line to `~/.zshrc`:
 
 ```sh

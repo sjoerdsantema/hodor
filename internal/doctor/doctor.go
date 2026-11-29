@@ -19,6 +19,7 @@ import (
 	"github.com/sjoerdsantema/hodor/internal/buildinfo"
 	"github.com/sjoerdsantema/hodor/internal/paths"
 	"github.com/sjoerdsantema/hodor/internal/shellenv"
+	"github.com/sjoerdsantema/hodor/internal/shellrc"
 	"github.com/sjoerdsantema/hodor/internal/ssotoken"
 )
 
@@ -233,37 +234,21 @@ func tokenCheck(name string, t ssotoken.Target, login string, now time.Time) Che
 
 func checkShellWrapper() Check {
 	c := Check{Name: "shell_wrapper"}
-	shell := filepath.Base(os.Getenv("SHELL"))
-	home, _ := os.UserHomeDir()
-
-	var rcFiles []string
-	switch shell {
-	case "zsh":
-		dir := os.Getenv("ZDOTDIR")
-		if dir == "" {
-			dir = home
-		}
-		rcFiles = []string{filepath.Join(dir, ".zshrc")}
-	case "bash":
-		rcFiles = []string{filepath.Join(home, ".bash_profile"), filepath.Join(home, ".bashrc")}
-	default:
+	rc, err := shellrc.Detect()
+	if err != nil {
 		c.Status = Warn
-		c.Message = fmt.Sprintf("unsupported shell %q ($SHELL); hodor init supports zsh and bash", os.Getenv("SHELL"))
+		c.Message = err.Error()
 		c.Fix = `add eval "$(command hodor init zsh)" (or bash) to the rc file of a supported shell`
 		return c
 	}
-
-	for _, f := range rcFiles {
-		data, err := os.ReadFile(f)
-		if err == nil && strings.Contains(string(data), "hodor init") {
-			c.Status = OK
-			c.Message = shell + ": " + f + " contains hodor init"
-			return c
-		}
+	if f, ok := rc.Installed(); ok {
+		c.Status = OK
+		c.Message = rc.Shell + ": " + f + " contains hodor init"
+		return c
 	}
 	c.Status = Warn
-	c.Message = fmt.Sprintf("%s: no `hodor init` line in %s", shell, strings.Join(rcFiles, " or "))
-	c.Fix = fmt.Sprintf(`add eval "$(command hodor init %s)" to %s and open a new shell`, shell, rcFiles[len(rcFiles)-1])
+	c.Message = fmt.Sprintf("%s: no `hodor init` line in %s", rc.Shell, strings.Join(rc.Files, " or "))
+	c.Fix = fmt.Sprintf("add %s to %s and open a new shell (running hodor in a terminal offers to do this)", rc.Line(), rc.Target)
 	return c
 }
 
