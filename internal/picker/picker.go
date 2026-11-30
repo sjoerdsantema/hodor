@@ -1,4 +1,4 @@
-// Package picker shows an interactive, filterable profile list.
+// Package picker shows an interactive, filterable profile (or other) list.
 //
 // The picker reads keys from /dev/tty and renders on stderr, never on stdout:
 // the shell wrapper captures stdout with $(...) and evals it.
@@ -102,12 +102,41 @@ func Pick(ctx context.Context, profiles []awsconfig.Profile, opts Options) (stri
 	for i, p := range list {
 		items[i] = item{name: p.Name, label: label(p), recent: isRecent[p.Name]}
 	}
+	return run(ctx, tty, newModel(title, Description, items, opts.Preselect))
+}
 
-	m := newModel(title, items, opts.Preselect)
+// Item is one row for Choose: Label is shown and filtered on, Name is
+// returned when it is chosen.
+type Item struct {
+	Name  string
+	Label string
+}
+
+// Choose lets the user pick one of items from a filterable list with the
+// given title and hint line, and returns the chosen Name. It renders like
+// Pick and returns ErrCancelled on Esc or Ctrl-C.
+func Choose(ctx context.Context, title, description string, items []Item) (string, error) {
+	if len(items) == 0 {
+		return "", errors.New("nothing to choose from")
+	}
+	tty, err := os.Open("/dev/tty")
+	if err != nil {
+		return "", fmt.Errorf("open terminal: %w", err)
+	}
+	defer tty.Close()
+	lipgloss.SetDefaultRenderer(ui.Renderer(os.Stderr))
+	rows := make([]item, len(items))
+	for i, it := range items {
+		rows[i] = item{name: it.Name, label: it.Label}
+	}
+	return run(ctx, tty, newModel(title, description, rows, ""))
+}
+
+// run shows m on stderr, reading keys from tty, and returns the chosen name.
+func run(ctx context.Context, tty *os.File, m model) (string, error) {
 	if w, _, err := term.GetSize(int(os.Stderr.Fd())); err == nil {
 		m.width = w
 	}
-
 	prog := tea.NewProgram(m,
 		tea.WithInput(tty),
 		tea.WithOutput(os.Stderr),
@@ -137,6 +166,7 @@ type item struct {
 type model struct {
 	st     styles
 	title  string
+	desc   string
 	items  []item
 	shown  []int // indexes into items that match the filter
 	query  []rune
@@ -149,10 +179,11 @@ type model struct {
 	cancelled bool
 }
 
-func newModel(title string, items []item, preselect string) model {
+func newModel(title, desc string, items []item, preselect string) model {
 	m := model{
 		st:     newStyles(),
 		title:  title,
+		desc:   desc,
 		items:  items,
 		height: min(Height, len(items)),
 	}
@@ -302,7 +333,7 @@ func (m model) View() string {
 
 	var b strings.Builder
 	b.WriteString(fit(st.title.Render(m.title)) + "\n")
-	b.WriteString(fit(st.description.Render(Description)) + "\n")
+	b.WriteString(fit(st.description.Render(m.desc)) + "\n")
 
 	// Filter line: prompt, query (or placeholder) and the match count.
 	line := st.prompt.Render(FilterPrompt)

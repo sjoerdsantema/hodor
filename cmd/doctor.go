@@ -18,7 +18,8 @@ var doctorCmd = &cobra.Command{
 	Short: "Check the hodor installation, AWS config, shell wrapper and SSO sessions",
 	Long: `Check the hodor setup and print what to fix: the binary on PATH, the AWS
 config and its SSO profiles and sessions, the shell wrapper line in your rc
-file, cached SSO tokens, permissions of the files under ~/.hodor, and
+file, cached SSO tokens, permissions of the files under ~/.hodor, EKS
+entries in your kubeconfig that are not pinned to an existing profile, and
 whether the (optional) AWS CLI is installed.
 
 Only local files are read: no network calls are made and no login is

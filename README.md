@@ -306,7 +306,8 @@ hodor creds example-dev/ReadOnly-111111111111
 
 Check the installation and print what to fix: the binary on `PATH`, the AWS config and its SSO
 profiles and sessions, the shell wrapper line in your rc file, cached SSO tokens, permissions of
-the files under `~/.hodor`, and whether the (optional) AWS CLI is installed. It reads only
+the files under `~/.hodor`, EKS entries in your kubeconfig that are not pinned to an existing
+profile, and whether the (optional) AWS CLI is installed. It reads only
 local files: it makes no network calls, starts no login and never prints token contents. Exits
 1 when a check fails (warnings do not fail). `--json` prints `{"checks":[...],"ok":bool}` on
 stdout.
@@ -339,6 +340,74 @@ Print the shell function described in [Shell setup](#shell-setup), for `zsh` or 
 ```sh
 eval "$(command hodor init zsh)"
 ```
+
+### `hodor kubeconfig`
+
+Make kubectl use each EKS cluster's own AWS profile, whatever profile is active in the shell, and
+with none active.
+
+```sh
+hodor kubeconfig add                 # pick a profile, then a cluster
+hodor kubeconfig sync --role Admin   # add every cluster your profiles can see
+hodor kubeconfig                     # fix entries made by `aws eks update-kubeconfig`
+```
+
+**Why:** `aws eks update-kubeconfig --profile X` stores the profile as an `AWS_PROFILE` env var on
+the kubectl exec plugin. After `hodor <profile>`, the exported `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`/`AWS_SESSION_TOKEN`
+rank above `AWS_PROFILE`, so every cluster gets a token for the assumed role. Clusters in other
+accounts then answer `Unauthorized`. hodor writes the profile as an explicit `--profile <name>`
+argument instead, which ranks above environment credentials. These entries use the shared SSO
+login, so after `hodor login` kubectl works with no hodor profile active.
+
+All three subcommands accept `--kubeconfig FILE` and `--dry-run`. `add` and `sync` write to
+`--kubeconfig`, else the first file in `$KUBECONFIG`, else `~/.kube/config`. Every write backs up
+the file to `<file>.hodor-backup-<timestamp>` first.
+
+#### `hodor kubeconfig add [profile] [cluster]`
+
+Add one cluster. Without a profile, the profile list is shown. Without a cluster, the clusters in
+that account are listed (picked automatically when there is only one). The cluster and user
+entries are named after the cluster ARN, like `aws eks update-kubeconfig` names them, so
+re-adding a cluster replaces its entry (for example to switch it to another role). Needs
+`eks:ListClusters` (without a cluster argument) and `eks:DescribeCluster`.
+
+| Flag | Meaning |
+| --- | --- |
+| `-r`, `--region REGION` | cluster region (default: the profile's region, else `default_region`, else the SSO region) |
+| `--alias NAME` | context name (default: the cluster ARN) |
+| `--use` | make it the current context |
+
+```sh
+hodor kubeconfig add acme-dev/Admin-111111111111 main --alias acme-dev --use
+```
+
+#### `hodor kubeconfig sync`
+
+Scan your accounts and add every EKS cluster that is not in the kubeconfig yet (same ARN or API
+endpoint), each pinned to the profile that found it. hodor uses one profile per account. With
+`--role`, it picks the account's profile with the first listed role that exists. Without
+`--role`, it skips and lists accounts that have several roles rather than guess. Accounts whose
+role may not list clusters are counted, not reported as errors. Existing entries are never
+changed. New contexts are named after the cluster ARN.
+
+| Flag | Meaning |
+| --- | --- |
+| `-r`, `--region R1,R2` | regions to scan (repeatable; default: each profile's region) |
+| `--role NAME` | roles to use, in order of preference (repeatable) |
+| `--filter TEXT` | only profiles whose name contains TEXT |
+
+```sh
+hodor kubeconfig sync --role SRFullAdmin -r eu-central-1,eu-west-1 --dry-run
+```
+
+#### `hodor kubeconfig` (no subcommand)
+
+Fix existing entries: every `aws eks get-token` user with an `AWS_PROFILE` env var gets that
+profile as `--profile` instead. If a profile (from env or an existing `--profile`) is not in the
+AWS config, hodor pins the one SSO profile with the same account ID and role name instead. That
+covers, for example, Granted-style `acme-dev.Admin.111111111111` names after you switch to
+`hodor sync` profiles. Run it after `aws eks update-kubeconfig`. `hodor doctor` warns when it is
+needed.
 
 ### `hodor login`
 

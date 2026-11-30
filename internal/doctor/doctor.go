@@ -74,6 +74,7 @@ func Run() []Check {
 			checks = append(checks, checkSessions(profiles, sessions))
 			checks = append(checks, checkTokens(profiles, sessions, now)...)
 		}
+		checks = append(checks, checkKubeconfig(profiles))
 	}
 
 	checks = append(checks, checkShellWrapper(), checkCachePermissions(), checkAWSCLI())
