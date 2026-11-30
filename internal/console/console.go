@@ -105,22 +105,12 @@ func BuildLoginURL(token, destination string) string {
 	return FederationEndpoint + "?" + q.Encode()
 }
 
-// LogoutEndpoint ends the browser's current console session.
-const LogoutEndpoint = "https://signin.aws.amazon.com/oauth"
-
-// BuildLogoutURL returns a URL that first signs the browser out of any
-// existing console session and then redirects to next. AWS refuses a
-// federation login while another console session is active ("You must
-// first log out before logging into a different AWS account"), so login URLs
-// are routed through it. next usually contains a sign-in token: never log
-// the result.
-func BuildLogoutURL(next string) string {
-	q := url.Values{
-		"Action":       {"logout"},
-		"redirect_uri": {next},
-	}
-	return LogoutEndpoint + "?" + q.Encode()
-}
+// LogoutURL ends the browser's current console session. AWS refuses a
+// federation login while another console session is active ("You must first
+// log out before logging into a different AWS account"), so callers open
+// this URL before the login URL. It cannot redirect to the login URL itself:
+// AWS only honours redirect_uri for its own allow-listed pages.
+const LogoutURL = "https://signin.aws.amazon.com/oauth?Action=logout"
 
 // SigninToken exchanges credentials for a console sign-in token. A nil
 // client uses a default client with RequestTimeout.
@@ -167,8 +157,7 @@ func SigninToken(ctx context.Context, client *http.Client, c Credentials) (strin
 }
 
 // LoginURL fetches a sign-in token and returns the console login URL for
-// service in region. The URL signs out of any existing console session
-// first, so it works when the browser is already signed in.
+// service in region.
 func LoginURL(ctx context.Context, c Credentials, region, service string) (string, error) {
 	dest, err := BuildDestination(region, service)
 	if err != nil {
@@ -178,5 +167,5 @@ func LoginURL(ctx context.Context, c Credentials, region, service string) (strin
 	if err != nil {
 		return "", err
 	}
-	return BuildLogoutURL(BuildLoginURL(token, dest)), nil
+	return BuildLoginURL(token, dest), nil
 }

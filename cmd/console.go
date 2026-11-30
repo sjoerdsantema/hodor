@@ -7,6 +7,7 @@ import (
 	"os/signal"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/sjoerdsantema/hodor/internal/awsconfig"
 	"github.com/sjoerdsantema/hodor/internal/browser"
@@ -71,6 +72,10 @@ be signed in side by side.`,
 	},
 }
 
+// consoleLogoutDelay is the pause between opening the console logout URL and
+// the login URL, so the browser finishes the logout first.
+const consoleLogoutDelay = 2 * time.Second
+
 // Browser flags, shared by `hodor console` and the root -c path.
 var (
 	browserFlag string
@@ -131,6 +136,21 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 		if w := browser.Warning(browserName, isolate); w != "" {
 			ui.Warnf(os.Stderr, "%s", w)
 		}
+		// Sign out of any existing console session first: AWS refuses the
+		// login while one is active. The logout cannot redirect to the login
+		// URL, so open both, with a pause so the logout lands first.
+		logoutArgv, err := browser.Command(browserName, isolate, p.Name, console.LogoutURL, paths.HodorHome())
+		if err != nil {
+			return err
+		}
+		if err := browser.Open(logoutArgv, ""); err != nil {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(consoleLogoutDelay):
+		}
 		argv, err := browser.Command(browserName, isolate, p.Name, loginURL, paths.HodorHome())
 		if err != nil {
 			return err
@@ -145,8 +165,12 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 				where += " (isolated profile)"
 			}
 		}
-		fmt.Fprintf(os.Stderr, "[%s] opened the %s console as %s in %s (%s)%s%s\n",
-			ui.Profile(p.Name), ui.Info(label), ui.Bold(p.RoleName), ui.Bold(p.AccountID), ui.Info(region), where,
+		what := ui.Info(label) + " console"
+		if strings.HasPrefix(label, "console") {
+			what = ui.Info(label) // "console home", not "console home console"
+		}
+		fmt.Fprintf(os.Stderr, "[%s] opened the %s as %s in %s (%s)%s%s\n",
+			ui.Profile(p.Name), what, ui.Bold(p.RoleName), ui.Bold(p.AccountID), ui.Info(region), where,
 			ui.Wink(ui.EventConsole))
 		if !isolate || !browser.Supports(browserName) {
 			ui.Hint(os.Stderr, ui.ConsoleSignoutHint)
