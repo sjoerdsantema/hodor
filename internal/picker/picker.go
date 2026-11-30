@@ -11,9 +11,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/huh"
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/sjoerdsantema/hodor/internal/awsconfig"
 	"github.com/sjoerdsantema/hodor/internal/ui"
 	"golang.org/x/term"
@@ -28,7 +28,7 @@ const (
 	TitleMatching = "Doors matching %q"
 	TitleNoMatch  = "No door matches %q – Hodor? choose a profile"
 	// Description is the dim hint line under the title.
-	Description = "type to filter · enter to assume · esc to let go of the door"
+	Description = "type to filter · ↑/↓ to move · enter to assume · esc to let go of the door"
 )
 
 // ErrCancelled is returned when the user aborts the picker (Ctrl-C or Esc).
@@ -77,8 +77,7 @@ func Pick(ctx context.Context, profiles []awsconfig.Profile, opts Options) (stri
 
 	// lipgloss detects colour support on stdout by default, which is a pipe
 	// under the shell wrapper. The ui renderer follows HODOR_COLOR, NO_COLOR
-	// and the color setting; huh builds its styles with the default
-	// renderer, so this must happen before Theme().
+	// and the color setting; set it before building the styles.
 	lipgloss.SetDefaultRenderer(ui.Renderer(os.Stderr))
 
 	recent, rest := awsconfig.SplitRecent(profiles, opts.Recent)
@@ -99,54 +98,276 @@ func Pick(ctx context.Context, profiles []awsconfig.Profile, opts Options) (stri
 		}
 	}
 
-	chosen := list[0].Name
-	options := make([]huh.Option[string], 0, len(list))
-	for _, p := range list {
-		text := label(p)
-		if isRecent[p.Name] {
-			text += " · recent"
-		}
-		o := huh.NewOption(text, p.Name)
-		if p.Name == opts.Preselect {
-			chosen = p.Name
-			o = o.Selected(true)
-		}
-		options = append(options, o)
+	items := make([]item, len(list))
+	for i, p := range list {
+		items[i] = item{name: p.Name, label: label(p), recent: isRecent[p.Name]}
 	}
 
-	height := Height
-	if len(options)+2 < height {
-		height = len(options) + 2
+	m := newModel(title, items, opts.Preselect)
+	if w, _, err := term.GetSize(int(os.Stderr.Fd())); err == nil {
+		m.width = w
 	}
-	// huh counts the description line in the field height; add it so the
-	// number of visible rows stays the same.
-	height++
 
-	keymap := huh.NewDefaultKeyMap()
-	keymap.Quit = key.NewBinding(key.WithKeys("ctrl+c", "esc"), key.WithHelp("esc", "cancel"))
-
-	sel := huh.NewSelect[string]().
-		Title(title).
-		Description(Description).
-		Options(options...).
-		Filtering(true).
-		Height(height).
-		Value(&chosen)
-
-	form := huh.NewForm(huh.NewGroup(sel)).
-		WithInput(tty).
-		WithOutput(os.Stderr).
-		WithTheme(Theme()).
-		WithKeyMap(keymap).
-		WithShowHelp(true)
-
-	if err := form.RunWithContext(ctx); err != nil {
-		if errors.Is(err, huh.ErrUserAborted) || errors.Is(err, context.Canceled) {
+	prog := tea.NewProgram(m,
+		tea.WithInput(tty),
+		tea.WithOutput(os.Stderr),
+		tea.WithContext(ctx),
+	)
+	final, err := prog.Run()
+	if err != nil {
+		if errors.Is(err, tea.ErrProgramKilled) || errors.Is(err, context.Canceled) {
 			return "", ErrCancelled
 		}
 		return "", err
 	}
-	return chosen, nil
+	fm := final.(model)
+	if fm.cancelled || fm.chosen == "" {
+		return "", ErrCancelled
+	}
+	return fm.chosen, nil
+}
+
+// item is one row in the picker.
+type item struct {
+	name   string // profile name, returned on enter
+	label  string // text shown and filtered on
+	recent bool
+}
+
+type model struct {
+	st     styles
+	title  string
+	items  []item
+	shown  []int // indexes into items that match the filter
+	query  []rune
+	cursor int // index into shown
+	offset int // first visible index into shown
+	height int // visible rows
+	width  int
+
+	chosen    string
+	cancelled bool
+}
+
+func newModel(title string, items []item, preselect string) model {
+	m := model{
+		st:     newStyles(),
+		title:  title,
+		items:  items,
+		height: min(Height, len(items)),
+	}
+	m.refilter()
+	for i, idx := range m.shown {
+		if items[idx].name == preselect {
+			m.cursor = i
+			break
+		}
+	}
+	// Start with the preselected row in the middle of the window, not
+	// pinned to the top, so its neighbours are visible too.
+	m.offset = clamp(m.cursor-m.height/2, 0, max(0, len(m.shown)-m.height))
+	return m
+}
+
+func (m model) Init() tea.Cmd { return nil }
+
+func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		return m, nil
+	case tea.KeyMsg:
+		switch msg.Type {
+		case tea.KeyCtrlC, tea.KeyEsc:
+			m.cancelled = true
+			return m, tea.Quit
+		case tea.KeyEnter:
+			if len(m.shown) == 0 {
+				return m, nil
+			}
+			m.chosen = m.items[m.shown[m.cursor]].name
+			return m, tea.Quit
+		case tea.KeyUp, tea.KeyCtrlP, tea.KeyShiftTab:
+			m.move(-1, true)
+		case tea.KeyDown, tea.KeyCtrlN, tea.KeyTab:
+			m.move(1, true)
+		case tea.KeyPgUp:
+			m.move(-m.height, false)
+		case tea.KeyPgDown:
+			m.move(m.height, false)
+		case tea.KeyHome:
+			m.move(-len(m.shown), false)
+		case tea.KeyEnd:
+			m.move(len(m.shown), false)
+		case tea.KeyBackspace:
+			if len(m.query) > 0 {
+				m.query = m.query[:len(m.query)-1]
+				m.refilter()
+			}
+		case tea.KeyCtrlU:
+			m.query = nil
+			m.refilter()
+		case tea.KeyCtrlW:
+			q := strings.TrimRight(string(m.query), " ")
+			if i := strings.LastIndex(q, " "); i >= 0 {
+				m.query = []rune(q[:i+1])
+			} else {
+				m.query = nil
+			}
+			m.refilter()
+		case tea.KeyRunes, tea.KeySpace:
+			if msg.Paste {
+				m.query = append(m.query, []rune(strings.ReplaceAll(string(msg.Runes), "\n", ""))...)
+			} else {
+				m.query = append(m.query, msg.Runes...)
+			}
+			m.refilter()
+		}
+	}
+	return m, nil
+}
+
+// move shifts the cursor by delta. With wrap, moving past either end jumps
+// to the other end; otherwise the cursor stops there. The window scrolls
+// only when the cursor would leave it, so the highlight travels freely
+// through the visible rows.
+func (m *model) move(delta int, wrap bool) {
+	n := len(m.shown)
+	if n == 0 {
+		return
+	}
+	c := m.cursor + delta
+	switch {
+	case wrap && c < 0:
+		c = n - 1
+	case wrap && c >= n:
+		c = 0
+	default:
+		c = clamp(c, 0, n-1)
+	}
+	m.cursor = c
+	m.scrollToCursor()
+}
+
+func (m *model) scrollToCursor() {
+	if m.cursor < m.offset {
+		m.offset = m.cursor
+	}
+	if m.cursor >= m.offset+m.height {
+		m.offset = m.cursor - m.height + 1
+	}
+	m.offset = clamp(m.offset, 0, max(0, len(m.shown)-m.height))
+}
+
+// refilter recomputes the visible items for the current query, keeping the
+// highlighted profile under the cursor when it still matches.
+func (m *model) refilter() {
+	var current = -1
+	if m.cursor < len(m.shown) {
+		current = m.shown[m.cursor]
+	}
+	q := strings.ToLower(string(m.query))
+	m.shown = m.shown[:0]
+	for i, it := range m.items {
+		if q == "" || strings.Contains(strings.ToLower(it.label), q) {
+			m.shown = append(m.shown, i)
+		}
+	}
+	m.cursor = 0
+	for i, idx := range m.shown {
+		if idx == current {
+			m.cursor = i
+			break
+		}
+	}
+	m.scrollToCursor()
+}
+
+func (m model) View() string {
+	if m.chosen != "" || m.cancelled {
+		return ""
+	}
+	st := m.st
+	// Width available inside the frame (left bar + padding).
+	inner := 0
+	if m.width > 0 {
+		inner = max(10, m.width-st.frame.GetHorizontalFrameSize()-1)
+	}
+	fit := func(s string) string {
+		if inner > 0 {
+			return ansi.Truncate(s, inner, "…")
+		}
+		return s
+	}
+
+	var b strings.Builder
+	b.WriteString(fit(st.title.Render(m.title)) + "\n")
+	b.WriteString(fit(st.description.Render(Description)) + "\n")
+
+	// Filter line: prompt, query (or placeholder) and the match count.
+	line := st.prompt.Render(FilterPrompt)
+	if len(m.query) == 0 {
+		line += st.cursor.Render(" ") + st.placeholder.Render(FilterPlaceholder)
+	} else {
+		line += st.filter.Render(string(m.query)) + st.cursor.Render(" ")
+	}
+	count := st.count.Render(fmt.Sprintf("%d/%d", len(m.shown), len(m.items)))
+	if inner > 0 {
+		gap := inner - lipgloss.Width(line) - lipgloss.Width(count)
+		line += strings.Repeat(" ", max(2, gap))
+	} else {
+		line += "  "
+	}
+	b.WriteString(fit(line+count) + "\n")
+
+	// "↑ n more" / "↓ n more" lines are always present (blank when there is
+	// nothing to scroll to) so the picker keeps a fixed height.
+	above := m.offset
+	below := len(m.shown) - m.offset - m.height
+	b.WriteString(m.moreLine("↑", above) + "\n")
+
+	if len(m.shown) == 0 {
+		b.WriteString("  " + st.empty.Render("no door matches – backspace to widen the search") + "\n")
+		for i := 1; i < m.height; i++ {
+			b.WriteString("\n")
+		}
+	} else {
+		cursorW := lipgloss.Width(Selector)
+		for i := m.offset; i < m.offset+m.height; i++ {
+			if i >= len(m.shown) {
+				b.WriteString("\n")
+				continue
+			}
+			it := m.items[m.shown[i]]
+			text := it.label
+			if inner > 0 {
+				text = ansi.Truncate(text, max(1, inner-cursorW-len(" · recent")), "…")
+			}
+			var row string
+			if i == m.cursor {
+				if it.recent {
+					text += " · recent"
+				}
+				row = st.selector.Render(Selector) + st.selected.Render(text)
+			} else {
+				row = strings.Repeat(" ", cursorW) + st.option.Render(text)
+				if it.recent {
+					row += st.recent.Render(" · recent")
+				}
+			}
+			b.WriteString(fit(row) + "\n")
+		}
+	}
+	b.WriteString(m.moreLine("↓", below))
+
+	return st.frame.Render(b.String()) + "\n"
+}
+
+func (m model) moreLine(arrow string, n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return "  " + m.st.more.Render(fmt.Sprintf("%s %d more", arrow, n))
 }
 
 // label is the text shown (and filtered on) for a profile.
@@ -168,4 +389,8 @@ func filter(profiles []awsconfig.Profile, q string) []awsconfig.Profile {
 		}
 	}
 	return out
+}
+
+func clamp(v, lo, hi int) int {
+	return max(lo, min(v, hi))
 }

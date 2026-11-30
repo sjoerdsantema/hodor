@@ -1,7 +1,6 @@
 package picker
 
 import (
-	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/sjoerdsantema/hodor/internal/ui"
 )
@@ -10,61 +9,53 @@ import (
 // single-width character, so the option column lines up in every terminal.
 const Selector = "▸ "
 
-// Theme returns the hodor picker theme, built on huh.ThemeBase() with the
-// ui palette.
-//
-// huh styles are created with the lipgloss default renderer, so set it first
-// (Pick uses ui.Renderer(os.Stderr)); when colour is off that renderer has
-// the Ascii profile and the theme renders plain text.
-func Theme() *huh.Theme {
-	t := huh.ThemeBase()
+// FilterPrompt is shown in front of the filter text.
+const FilterPrompt = "› "
 
-	f := &t.Focused
-	f.Base = f.Base.BorderForeground(ui.DoorWood)
-	f.Card = f.Base
-	f.Title = lipgloss.NewStyle().Foreground(ui.DoorWood).Bold(true)
-	f.NoteTitle = f.Title
-	f.Description = lipgloss.NewStyle().Foreground(ui.Ash)
-	f.ErrorIndicator = f.ErrorIndicator.Foreground(ui.Weirwood)
-	f.ErrorMessage = f.ErrorMessage.Foreground(ui.Weirwood)
-	f.SelectSelector = lipgloss.NewStyle().Foreground(ui.DoorWood).SetString(Selector)
-	f.MultiSelectSelector = f.SelectSelector
-	f.NextIndicator = f.NextIndicator.Foreground(ui.DoorWood)
-	f.PrevIndicator = f.PrevIndicator.Foreground(ui.DoorWood)
-	f.Option = lipgloss.NewStyle()
-	f.UnselectedOption = lipgloss.NewStyle()
-	// The highlighted profile is shown inverted (Frost block, dark text) so
-	// the row the cursor is on stands out while moving through the list.
-	f.SelectedOption = lipgloss.NewStyle().Foreground(ui.Frost).Reverse(true)
-	f.SelectedPrefix = f.SelectedPrefix.Foreground(ui.Frost)
-	f.UnselectedPrefix = f.UnselectedPrefix.Foreground(ui.Ash)
-	f.TextInput.Prompt = lipgloss.NewStyle().Foreground(ui.Frost)
-	f.TextInput.Cursor = lipgloss.NewStyle().Foreground(ui.Frost)
-	f.TextInput.Text = lipgloss.NewStyle()
-	f.TextInput.Placeholder = lipgloss.NewStyle().Foreground(ui.Ash)
-	f.FocusedButton = f.FocusedButton.Foreground(lipgloss.Color("0")).Background(ui.DoorWood)
-	f.BlurredButton = f.BlurredButton.Foreground(ui.Ash).Background(lipgloss.NoColor{})
+// FilterPlaceholder is shown dimmed on the filter line while it is empty.
+const FilterPlaceholder = "search by profile, account or role"
 
-	// Blurred mirrors Focused, dimmed, without the left border.
-	t.Blurred = t.Focused
-	b := &t.Blurred
-	b.Base = b.Base.BorderStyle(lipgloss.HiddenBorder())
-	b.Card = b.Base
-	b.Title = b.Title.Faint(true)
-	b.NoteTitle = b.Title
-	b.SelectSelector = b.SelectSelector.Faint(true)
-	b.MultiSelectSelector = lipgloss.NewStyle().SetString("  ")
-	b.SelectedOption = b.SelectedOption.Faint(true)
-	b.NextIndicator = lipgloss.NewStyle()
-	b.PrevIndicator = lipgloss.NewStyle()
+// styles holds the picker's lipgloss styles. Build it with newStyles after
+// the default renderer is set (Pick uses ui.Renderer(os.Stderr)); when colour
+// is off that renderer has the Ascii profile and everything renders plain.
+type styles struct {
+	frame       lipgloss.Style
+	title       lipgloss.Style
+	description lipgloss.Style
+	prompt      lipgloss.Style
+	filter      lipgloss.Style
+	cursor      lipgloss.Style
+	placeholder lipgloss.Style
+	count       lipgloss.Style
+	selector    lipgloss.Style
+	selected    lipgloss.Style
+	option      lipgloss.Style
+	recent      lipgloss.Style
+	more        lipgloss.Style
+	empty       lipgloss.Style
+}
 
-	t.Help.ShortKey = lipgloss.NewStyle().Foreground(ui.Ash)
-	t.Help.ShortDesc = lipgloss.NewStyle().Foreground(ui.Ash).Faint(true)
-	t.Help.ShortSeparator = lipgloss.NewStyle().Foreground(ui.Ash).Faint(true)
-	t.Help.FullKey = t.Help.ShortKey
-	t.Help.FullDesc = t.Help.ShortDesc
-	t.Help.FullSeparator = t.Help.ShortSeparator
-	t.Help.Ellipsis = t.Help.ShortSeparator
-
-	return t
+func newStyles() styles {
+	return styles{
+		// A DoorWood bar down the left side, as the huh theme had.
+		frame: lipgloss.NewStyle().
+			Border(lipgloss.ThickBorder(), false, false, false, true).
+			BorderForeground(ui.DoorWood).
+			PaddingLeft(1),
+		title:       lipgloss.NewStyle().Foreground(ui.DoorWood).Bold(true),
+		description: lipgloss.NewStyle().Foreground(ui.Ash),
+		prompt:      lipgloss.NewStyle().Foreground(ui.Frost).Bold(true),
+		filter:      lipgloss.NewStyle(),
+		cursor:      lipgloss.NewStyle().Foreground(ui.Frost).Reverse(true),
+		placeholder: lipgloss.NewStyle().Foreground(ui.Ash).Faint(true),
+		count:       lipgloss.NewStyle().Foreground(ui.Ash),
+		selector:    lipgloss.NewStyle().Foreground(ui.DoorWood),
+		// The highlighted profile is shown inverted (Frost block, dark text)
+		// so the row the cursor is on stands out while moving through the list.
+		selected: lipgloss.NewStyle().Foreground(ui.Frost).Reverse(true),
+		option:   lipgloss.NewStyle(),
+		recent:   lipgloss.NewStyle().Foreground(ui.Ash),
+		more:     lipgloss.NewStyle().Foreground(ui.Ash).Faint(true),
+		empty:    lipgloss.NewStyle().Foreground(ui.Ash).Italic(true),
+	}
 }
