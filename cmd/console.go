@@ -148,6 +148,9 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 		fmt.Fprintf(os.Stderr, "[%s] opened the %s console as %s in %s (%s)%s%s\n",
 			ui.Profile(p.Name), ui.Info(label), ui.Bold(p.RoleName), ui.Bold(p.AccountID), ui.Info(region), where,
 			ui.Wink(ui.EventConsole))
+		if !isolate || !browser.Supports(browserName) {
+			ui.Hint(os.Stderr, ui.ConsoleSignoutHint)
+		}
 	}
 	rememberProfile(p.Name)
 	return nil

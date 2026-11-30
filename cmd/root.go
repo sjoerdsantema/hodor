@@ -76,7 +76,7 @@ func init() {
 	f.BoolVarP(&assumeUnset, "unset", "u", false, "remove hodor's AWS variables from the current shell")
 	f.StringVarP(&assumeRegion, "region", "r", "", "region to export (default: the profile's region, else the default_region setting, else its SSO region)")
 	f.BoolVar(&assumeProfileOnly, "profile-only", false, "export only AWS_PROFILE and the region; SDKs then refresh credentials from the SSO token themselves")
-	f.BoolVarP(&assumeConsole, "console", "c", false, "open the AWS console for the profile in the browser instead of exporting credentials")
+	f.BoolVarP(&assumeConsole, "console", "c", false, "open the AWS console for the profile in the browser instead of exporting credentials (signs the browser out of any other console session first; see --isolate)")
 	addServiceFlag(rootCmd, &assumeService)
 	addBrowserFlags(f)
 }

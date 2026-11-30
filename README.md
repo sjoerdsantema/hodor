@@ -270,6 +270,10 @@ passed through as `<name>/home`, so consoles without a shorthand still work. On 
 
 `hodor console --list-services` prints the full list.
 
+The sign-in signs the browser out of any other AWS console session first, because AWS refuses a
+new console sign-in while one is active. To keep several accounts open side by side, use
+`--isolate` with chrome, brave or edge.
+
 | Flag | Meaning |
 | --- | --- |
 | `-s`, `--service NAME` | console to open: a shorthand such as `s3`, `ddb`, `kms`, `vpc`, `iam`, `logs`, `cfn`, `ssm`, or any console path name (default: console home) |
