@@ -234,6 +234,17 @@ func selectProfile(ctx context.Context, cmd *cobra.Command, args []string) (awsc
 	}
 
 	configPath := paths.AWSConfigFile()
+	if interactive && needsSSOSetup(configPath) {
+		sess, region, ok, err := offerSSOSetup(configPath)
+		if err != nil {
+			return awsconfig.Profile{}, err
+		}
+		if ok {
+			if err := loginAndSync(ctx, configPath, sess, region); err != nil {
+				return awsconfig.Profile{}, err
+			}
+		}
+	}
 	profiles, err := awsconfig.Load(configPath)
 	if err != nil {
 		return awsconfig.Profile{}, err

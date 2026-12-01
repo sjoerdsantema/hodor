@@ -41,60 +41,80 @@ Requires a valid SSO token: run ` + "`hodor login`" + ` first.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		configPath := paths.AWSConfigFile()
-		sess, err := syncTarget(configPath)
-		if err != nil {
-			return err
-		}
-		region := settings.SyncRegion(syncRegion, sess, loadSettings())
-
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
 
-		tok, err := ssotoken.GetValidTokenFor(ctx, ssotoken.TargetForSession(sess))
+		sess, err := syncTarget(configPath)
 		if err != nil {
-			return err
-		}
-		fmt.Fprintf(os.Stderr, "Listing accounts and roles for sso-session %s...\n", sess.Name)
-		roles, err := ssosync.FetchRoles(ctx, sess.SSORegion, tok.AccessToken)
-		if err != nil {
-			if ctx.Err() != nil {
-				return fmt.Errorf("sync cancelled")
+			s, region, ok, serr := offerSSOSetup(configPath)
+			if serr != nil {
+				return serr
 			}
-			return err
+			if !ok {
+				return err
+			}
+			if err := ensureSessionLogin(ctx, s); err != nil {
+				return err
+			}
+			sess = s
+			if syncRegion == "" {
+				syncRegion = region
+			}
 		}
-
-		existing, err := os.ReadFile(configPath)
-		if err != nil {
-			return fmt.Errorf("reading AWS config file: %w", err)
-		}
-		out, rep, err := ssosync.RenderManagedBlock(existing, ssosync.DesiredProfiles(roles, sess, region), ssosync.RenderOptions{
-			Session: sess.Name,
-			Prune:   syncPrune,
-			Adopt:   syncAdopt,
-		})
-		if err != nil {
-			return err
-		}
-
-		ssosync.PrintReport(os.Stderr, len(roles), rep)
-		switch {
-		case syncDryRun:
-			fmt.Fprintln(os.Stderr, "Dry run: nothing written.")
-			return nil
-		case !rep.Changed:
-			fmt.Fprintf(os.Stderr, "%s is up to date.\n", configPath)
-			return nil
-		}
-		backup, err := ssosync.WriteConfig(configPath, out)
-		if err != nil {
-			return err
-		}
-		if backup != "" {
-			fmt.Fprintf(os.Stderr, "Backup: %s\n", backup)
-		}
-		fmt.Fprintf(os.Stderr, "Updated %s\n", configPath)
-		return nil
+		return runSync(ctx, configPath, sess, syncRegion, syncDryRun, syncPrune, syncAdopt)
 	},
+}
+
+// runSync writes a profile for every account and role the sso-session can
+// access into the managed block of the AWS config file. regionFlag is the
+// region for generated profiles ("" = settings, else the SSO region).
+func runSync(ctx context.Context, configPath string, sess awsconfig.Session, regionFlag string, dryRun, prune, adopt bool) error {
+	region := settings.SyncRegion(regionFlag, sess, loadSettings())
+
+	tok, err := ssotoken.GetValidTokenFor(ctx, ssotoken.TargetForSession(sess))
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(os.Stderr, "Listing accounts and roles for sso-session %s...\n", sess.Name)
+	roles, err := ssosync.FetchRoles(ctx, sess.SSORegion, tok.AccessToken)
+	if err != nil {
+		if ctx.Err() != nil {
+			return fmt.Errorf("sync cancelled")
+		}
+		return err
+	}
+
+	existing, err := os.ReadFile(configPath)
+	if err != nil {
+		return fmt.Errorf("reading AWS config file: %w", err)
+	}
+	out, rep, err := ssosync.RenderManagedBlock(existing, ssosync.DesiredProfiles(roles, sess, region), ssosync.RenderOptions{
+		Session: sess.Name,
+		Prune:   prune,
+		Adopt:   adopt,
+	})
+	if err != nil {
+		return err
+	}
+
+	ssosync.PrintReport(os.Stderr, len(roles), rep)
+	switch {
+	case dryRun:
+		fmt.Fprintln(os.Stderr, "Dry run: nothing written.")
+		return nil
+	case !rep.Changed:
+		fmt.Fprintf(os.Stderr, "%s is up to date.\n", configPath)
+		return nil
+	}
+	backup, err := ssosync.WriteConfig(configPath, out)
+	if err != nil {
+		return err
+	}
+	if backup != "" {
+		fmt.Fprintf(os.Stderr, "Backup: %s\n", backup)
+	}
+	fmt.Fprintf(os.Stderr, "Updated %s\n", configPath)
+	return nil
 }
 
 // syncTarget picks the sso-session to sync: --session, else the

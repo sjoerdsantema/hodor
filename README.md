@@ -101,7 +101,14 @@ setopt PROMPT_SUBST; RPROMPT='$(hodor status --prompt)'
 ### 1. Describe your SSO portal in `~/.aws/config`
 
 hodor needs an `sso-session` that points at your organisation's AWS access portal. Your AWS
-administrator can tell you the start URL and region. Example:
+administrator can tell you the start URL and region.
+
+The easiest way is `hodor setup` (hodor also offers it when you run `hodor`, `hodor login` or
+`hodor sync` and the AWS config has no SSO setup yet). It asks for the start URL, SSO region,
+a session name and the default region for your profiles, adds the `sso-session` (after a
+backup), then logs you in and generates your profiles, which covers steps 2 and 3 below.
+
+To write it by hand instead:
 
 ```ini
 [sso-session example]
@@ -453,6 +460,13 @@ List the SSO profiles in the AWS config as a NAME/ACCOUNT/ROLE/REGION table.
 ```sh
 hodor profiles --recent
 ```
+
+### `hodor setup`
+
+Ask for your SSO start URL, SSO region, a session name and a default region; add an
+`[sso-session NAME]` for it to the AWS config (backed up to `<config>.hodor-backup-<timestamp>`
+first); then log in and run `hodor sync`. A bare portal name such as `my-org` expands to
+`https://my-org.awsapps.com/start`. Needs a terminal.
 
 ### `hodor status`
 

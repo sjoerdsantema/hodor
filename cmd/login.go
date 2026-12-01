@@ -36,12 +36,24 @@ are no sso-sessions).`,
 		if loginSession != "" && loginProfile != "" {
 			return fmt.Errorf("use either --session or --profile, not both")
 		}
-		target, err := loginTarget(paths.AWSConfigFile())
-		if err != nil {
-			return err
-		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
+		configPath := paths.AWSConfigFile()
+		target, err := loginTarget(configPath)
+		if err != nil {
+			if loginSession != "" || loginProfile != "" {
+				return err
+			}
+			sess, region, ok, serr := offerSSOSetup(configPath)
+			if serr != nil {
+				return serr
+			}
+			if !ok {
+				return err
+			}
+			// Setup ends by signing in and generating profiles.
+			return loginAndSync(ctx, configPath, sess, region)
+		}
 		_, err = ssotoken.Login(ctx, target, ssotoken.LoginOptions{
 			NoBrowser: loginNoBrowser,
 			Out:       os.Stderr,
@@ -107,7 +119,7 @@ func resolveTarget(configPath, session, profile string) (ssotoken.Target, error)
 	}
 	switch len(targets) {
 	case 0:
-		return ssotoken.Target{}, fmt.Errorf("no SSO sessions or SSO profiles found in %s", configPath)
+		return ssotoken.Target{}, fmt.Errorf("no SSO sessions or SSO profiles found in %s (run `hodor setup`)", configPath)
 	case 1:
 		for _, t := range targets {
 			return t, nil
