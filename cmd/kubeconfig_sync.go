@@ -36,7 +36,8 @@ kubeconfig, each pinned to the profile that found it (see ` + "`hodor kubeconfig
 One profile per account is used. With --role, it is the account's profile
 with the first listed role that exists; without --role, accounts with
 several profiles are skipped and reported, so hodor never guesses which
-role kubectl should use. Each account is scanned in --region (repeatable or
+role kubectl should use; in a terminal hodor asks which role to use for
+each such account instead. Each account is scanned in --region (repeatable or
 comma-separated), else in the profile's region.
 
 Clusters already in the kubeconfig (same ARN or API endpoint) are left
@@ -85,6 +86,11 @@ func runKubeconfigSync(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	chosen, ambiguous := pickSyncProfiles(profiles, kcSyncFilter, kcSyncRoles)
+	if len(ambiguous) > 0 && interactiveTerminal() {
+		var picked []awsconfig.Profile
+		picked, ambiguous = askSyncRoles(ambiguous)
+		chosen = append(chosen, picked...)
+	}
 	s := ui.Stderr()
 	if len(chosen) == 0 {
 		if len(ambiguous) > 0 {
@@ -222,8 +228,9 @@ func scanAccount(ctx context.Context, p awsconfig.Profile) syncScan {
 // syncAmbiguous is an account with several matching profiles and no --role
 // to choose between them.
 type syncAmbiguous struct {
-	account string
-	roles   []string
+	account  string
+	roles    []string
+	profiles []awsconfig.Profile // same order as roles
 }
 
 // pickSyncProfiles chooses one profile per account among those whose name
@@ -258,12 +265,13 @@ func pickSyncProfiles(profiles []awsconfig.Profile, filter string, roles []strin
 			chosen = append(chosen, ps[0])
 			continue
 		}
+		ps = append([]awsconfig.Profile(nil), ps...)
+		sort.Slice(ps, func(i, j int) bool { return ps[i].RoleName < ps[j].RoleName })
 		var rs []string
 		for _, p := range ps {
 			rs = append(rs, p.RoleName)
 		}
-		sort.Strings(rs)
-		ambiguous = append(ambiguous, syncAmbiguous{account: accountLabel(ps[0]), roles: rs})
+		ambiguous = append(ambiguous, syncAmbiguous{account: accountLabel(ps[0]), roles: rs, profiles: ps})
 	}
 	return chosen, ambiguous
 }
@@ -288,4 +296,91 @@ func accountLabel(p awsconfig.Profile) string {
 		return p.Name[:i] + " (" + p.AccountID + ")"
 	}
 	return p.AccountID
+}
+
+// askSyncRoles asks, per account with several roles, which role kubectl
+// should use (or to skip the account). After a choice it offers to use the
+// same role for the remaining accounts that have it. It returns the chosen
+// profiles and the accounts that were skipped.
+func askSyncRoles(ambiguous []syncAmbiguous) ([]awsconfig.Profile, []syncAmbiguous) {
+	s := ui.Stderr()
+	fmt.Fprintf(os.Stderr, "%s %d accounts have several roles. Choose the role kubectl should use for each (or skip it).\n",
+		ui.Prefix(), len(ambiguous))
+	var chosen []awsconfig.Profile
+	var skipped []syncAmbiguous
+	done := make([]bool, len(ambiguous))
+	for i, a := range ambiguous {
+		if done[i] {
+			continue
+		}
+		fmt.Fprintf(os.Stderr, "\n%s\n", s.Bold(a.account))
+		for n, r := range a.roles {
+			fmt.Fprintf(os.Stderr, "  %d) %s\n", n+1, r)
+		}
+		fmt.Fprintln(os.Stderr, "  s) skip this account")
+		idx, ok := askRoleIndex(len(a.roles))
+		if !ok {
+			skipped = append(skipped, a)
+			continue
+		}
+		chosen = append(chosen, a.profiles[idx])
+		role := a.roles[idx]
+
+		// Offer the same role for the other accounts that have it.
+		var same []int
+		for j := i + 1; j < len(ambiguous); j++ {
+			if !done[j] && roleIndex(ambiguous[j].roles, role) >= 0 {
+				same = append(same, j)
+			}
+		}
+		if len(same) > 0 && askYesNo(fmt.Sprintf("Use %s for %s that %s it too? [Y/n] ", s.Bold(role), otherAccounts(len(same)), map[bool]string{true: "has", false: "have"}[len(same) == 1])) {
+			for _, j := range same {
+				done[j] = true
+				chosen = append(chosen, ambiguous[j].profiles[roleIndex(ambiguous[j].roles, role)])
+			}
+		}
+	}
+	fmt.Fprintln(os.Stderr)
+	return chosen, skipped
+}
+
+// askRoleIndex reads a role number (1..n, default 1) or "s" to skip. EOF
+// skips.
+func askRoleIndex(n int) (int, bool) {
+	for {
+		fmt.Fprintf(os.Stderr, "Role %s: ", ui.Dim("[1]"))
+		line, err := promptIn.ReadString('\n')
+		answer := strings.ToLower(strings.TrimSpace(line))
+		if err != nil && answer == "" {
+			fmt.Fprintln(os.Stderr)
+			return 0, false
+		}
+		switch answer {
+		case "":
+			return 0, true
+		case "s", "skip":
+			return 0, false
+		}
+		var i int
+		if _, err := fmt.Sscanf(answer, "%d", &i); err == nil && i >= 1 && i <= n && fmt.Sprint(i) == answer {
+			return i - 1, true
+		}
+		ui.Warnf(os.Stderr, "enter a number from 1 to %d, or s to skip", n)
+	}
+}
+
+func roleIndex(roles []string, role string) int {
+	for i, r := range roles {
+		if r == role {
+			return i
+		}
+	}
+	return -1
+}
+
+func otherAccounts(n int) string {
+	if n == 1 {
+		return "the other account"
+	}
+	return fmt.Sprintf("the %d other accounts", n)
 }

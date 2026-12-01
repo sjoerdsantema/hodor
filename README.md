@@ -393,7 +393,9 @@ hodor kubeconfig add acme-dev/Admin-111111111111 main --alias acme-dev --use
 Scan your accounts and add every EKS cluster that is not in the kubeconfig yet (same ARN or API
 endpoint), each pinned to the profile that found it. hodor uses one profile per account. With
 `--role`, it picks the account's profile with the first listed role that exists. Without
-`--role`, it skips and lists accounts that have several roles rather than guess. Accounts whose
+`--role`, hodor asks in a terminal which role to use for each account that has several (with
+an offer to reuse that choice for the other accounts that have the same role). Outside a
+terminal it skips and lists those accounts rather than guess. Accounts whose
 role may not list clusters are counted, not reported as errors. Existing entries are never
 changed. New contexts are named after the cluster ARN.
 
