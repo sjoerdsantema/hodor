@@ -68,6 +68,7 @@ func Run() []Check {
 		})
 	} else {
 		checks = append(checks, Check{Name: "aws_config", Status: OK, Message: cfgPath})
+		checks = append(checks, checkAWSCLIParse(cfgPath))
 		sessions, _ := awsconfig.LoadSessions(cfgPath)
 		checks = append(checks, checkProfiles(profiles, cfgPath))
 		if len(profiles) > 0 {
@@ -353,4 +354,25 @@ func plural(n int, one, many string) string {
 		return "1 " + one
 	}
 	return fmt.Sprintf("%d %s", n, many)
+}
+
+// checkAWSCLIParse finds what makes the AWS CLI (and so kubectl, k9s and
+// anything else calling `aws eks get-token`) fail with "Unable to parse
+// config file" while hodor still reads the file fine.
+func checkAWSCLIParse(cfgPath string) Check {
+	c := Check{Name: "aws_cli_parse"}
+	data, err := os.ReadFile(cfgPath)
+	if err != nil {
+		c.Status, c.Message = Warn, err.Error()
+		return c
+	}
+	problems := awsconfig.CLIProblems(data)
+	if len(problems) == 0 {
+		c.Status, c.Message = OK, "the AWS CLI can parse it"
+		return c
+	}
+	c.Status = Fail
+	c.Message = "the AWS CLI cannot parse " + cfgPath + ": " + strings.Join(problems, "; ")
+	c.Fix = "fix those lines (`hodor sync` removes a BOM and managed profiles that clash with hand-written ones); check with `aws configure list`"
+	return c
 }

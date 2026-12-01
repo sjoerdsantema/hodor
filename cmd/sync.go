@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"github.com/sjoerdsantema/hodor/internal/settings"
 	"github.com/sjoerdsantema/hodor/internal/ssotoken"
 	ssosync "github.com/sjoerdsantema/hodor/internal/sync"
+	"github.com/sjoerdsantema/hodor/internal/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -88,6 +90,10 @@ func runSync(ctx context.Context, configPath string, sess awsconfig.Session, reg
 	if err != nil {
 		return fmt.Errorf("reading AWS config file: %w", err)
 	}
+	// The AWS CLI (and so kubectl and k9s) cannot parse a file that starts
+	// with a byte order mark; hodor rewrites the file anyway, so drop it.
+	hadBOM := bytes.HasPrefix(existing, awsconfig.BOM)
+	existing = bytes.TrimPrefix(existing, awsconfig.BOM)
 	out, rep, err := ssosync.RenderManagedBlock(existing, ssosync.DesiredProfiles(roles, sess, region), ssosync.RenderOptions{
 		Session: sess.Name,
 		Prune:   prune,
@@ -98,11 +104,17 @@ func runSync(ctx context.Context, configPath string, sess awsconfig.Session, reg
 	}
 
 	ssosync.PrintReport(os.Stderr, len(roles), rep)
+	if hadBOM && !dryRun {
+		fmt.Fprintln(os.Stderr, "Removing the byte order mark (BOM) at the start of the file; the AWS CLI cannot parse it.")
+	}
+	for _, pr := range awsconfig.CLIProblems(out) {
+		ui.Warnf(os.Stderr, "the AWS CLI will not be able to parse %s: %s", configPath, pr)
+	}
 	switch {
 	case dryRun:
 		fmt.Fprintln(os.Stderr, "Dry run: nothing written.")
 		return nil
-	case !rep.Changed:
+	case !rep.Changed && !hadBOM:
 		fmt.Fprintf(os.Stderr, "%s is up to date.\n", configPath)
 		return nil
 	}

@@ -154,6 +154,12 @@ func RenderManagedBlock(existingConfig []byte, profiles []Profile, opts RenderOp
 				Name:   p.Name,
 				Reason: fmt.Sprintf("profile %q outside the managed block has account %q role %q", s.name, s.get("sso_account_id"), s.get("sso_role_name")),
 			})
+			if _, ok := managed[p.Name]; ok {
+				// Two sections with one name make the AWS CLI reject the
+				// whole file; the hand-written profile wins.
+				rep.Removed = append(rep.Removed, p.Name)
+				delete(managed, p.Name)
+			}
 			continue
 		}
 		adopted := cover != nil
@@ -183,6 +189,12 @@ func RenderManagedBlock(existingConfig []byte, profiles []Profile, opts RenderOp
 	// synced sso-session are pruned or reported stale.
 	sessionName := opts.Session
 	for name, s := range managed {
+		if o, ok := outsideByName[name]; ok && !removeOutside[o] {
+			// A hand-written profile has the same name: keeping both would
+			// be a duplicate section, which the AWS CLI cannot parse.
+			rep.Removed = append(rep.Removed, name)
+			continue
+		}
 		if opts.Prune && s.get("sso_session") == sessionName {
 			rep.Removed = append(rep.Removed, name)
 			continue
