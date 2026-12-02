@@ -491,7 +491,12 @@ each into the AWS config. Profiles are named `<accountName>/<roleName>-<accountI
 written between `# BEGIN hodor managed profiles` and `# END hodor managed profiles`. Only that
 block is rewritten. A role that a hand-written profile already covers is skipped and reported.
 Before writing, hodor backs up the config to `<config>.hodor-backup-<timestamp>`. You need a
-valid SSO token, so run `hodor login` first.
+valid SSO token; in a terminal, hodor offers to log in when it has expired.
+
+When SSO no longer returns some managed profiles, sync asks about each one in a terminal:
+`y` removes it, `n` (the default) keeps it, `all` removes it and all remaining ones. Outside a
+terminal, or with `--dry-run`, they are kept and listed; `--prune` removes them all without
+asking.
 
 | Flag | Meaning |
 | --- | --- |

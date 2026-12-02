@@ -40,7 +40,7 @@ func PrintReport(w io.Writer, roles int, rep Report) {
 		line(s.Warn, fmt.Sprintf("! %s skipped: %s", c.Name, c.Reason))
 	}
 	if len(rep.Stale) > 0 {
-		fmt.Fprintf(w, "%d managed profiles are no longer returned by SSO (kept; use --prune to remove): %s\n",
+		fmt.Fprintf(w, "%d managed profiles are no longer returned by SSO (kept; --prune removes them): %s\n",
 			len(rep.Stale), strings.Join(rep.Stale, ", "))
 	}
 	for _, r := range rep.References {

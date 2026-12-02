@@ -31,6 +31,9 @@ type RenderOptions struct {
 	// Prune removes managed profiles of the same sso-session that are no
 	// longer in the desired set. Without it they stay in the block.
 	Prune bool
+	// PruneNames removes just these managed profiles of the same sso-session
+	// when they are no longer in the desired set (an interactive choice).
+	PruneNames map[string]bool
 	// Adopt moves hand-written profiles that cover a desired profile into the
 	// managed block under the generated name.
 	Adopt bool
@@ -62,7 +65,7 @@ type Report struct {
 	Updated   []string
 	Unchanged []string
 	Removed   []string // pruned, or dropped because now covered outside the block
-	Stale     []string // no longer returned by SSO but kept (no --prune)
+	Stale     []string // no longer returned by SSO but kept (not pruned)
 	Covered   []Covered
 	Clashes   []Clash
 	Adopted   []Adoption
@@ -195,7 +198,7 @@ func RenderManagedBlock(existingConfig []byte, profiles []Profile, opts RenderOp
 			rep.Removed = append(rep.Removed, name)
 			continue
 		}
-		if opts.Prune && s.get("sso_session") == sessionName {
+		if (opts.Prune || opts.PruneNames[name]) && s.get("sso_session") == sessionName {
 			rep.Removed = append(rep.Removed, name)
 			continue
 		}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 
 	"github.com/sjoerdsantema/hodor/internal/awsconfig"
 	"github.com/sjoerdsantema/hodor/internal/paths"
@@ -39,6 +40,10 @@ Only that block is rewritten. A role already covered by a hand-written
 profile (same account id, role name and sso-session or start URL) is skipped
 and reported. Before writing, the config file is backed up to
 <config>.hodor-backup-<timestamp>.
+
+Managed profiles that SSO no longer returns are kept unless pruned. In a
+terminal, sync asks about each one: y removes it, n keeps it, all removes it
+and all remaining ones. --prune removes them all without asking.
 
 Needs a valid SSO token; in a terminal, hodor offers to log in when it has expired.`,
 	Args: cobra.NoArgs,
@@ -95,13 +100,26 @@ func runSync(ctx context.Context, configPath string, sess awsconfig.Session, reg
 	// with a byte order mark; hodor rewrites the file anyway, so drop it.
 	hadBOM := bytes.HasPrefix(existing, awsconfig.BOM)
 	existing = bytes.TrimPrefix(existing, awsconfig.BOM)
-	out, rep, err := ssosync.RenderManagedBlock(existing, ssosync.DesiredProfiles(roles, sess, region), ssosync.RenderOptions{
+	desired := ssosync.DesiredProfiles(roles, sess, region)
+	out, rep, err := ssosync.RenderManagedBlock(existing, desired, ssosync.RenderOptions{
 		Session: sess.Name,
 		Prune:   prune,
 		Adopt:   adopt,
 	})
 	if err != nil {
 		return err
+	}
+	if len(rep.Stale) > 0 && !prune && !dryRun && interactiveTerminal() {
+		if names := askPrune(rep.Stale); len(names) > 0 {
+			out, rep, err = ssosync.RenderManagedBlock(existing, desired, ssosync.RenderOptions{
+				Session:    sess.Name,
+				Adopt:      adopt,
+				PruneNames: names,
+			})
+			if err != nil {
+				return err
+			}
+		}
 	}
 
 	ssosync.PrintReport(os.Stderr, len(roles), rep)
@@ -150,6 +168,39 @@ func syncToken(ctx context.Context, sess awsconfig.Session) (ssotoken.Token, err
 	return tok, err
 }
 
+// askPrune asks, per managed profile that SSO no longer returns, whether to
+// remove it: y removes it, n (or empty) keeps it, all (or a) removes it and every
+// profile after it. EOF keeps the rest.
+func askPrune(stale []string) map[string]bool {
+	fmt.Fprintf(os.Stderr, "%d managed profiles are no longer returned by SSO.\n", len(stale))
+	names := map[string]bool{}
+	for i, name := range stale {
+		for {
+			fmt.Fprintf(os.Stderr, "Remove %s? [y/N/all] ", ui.Profile(name))
+			line, err := promptIn.ReadString('\n')
+			if err != nil && line == "" {
+				fmt.Fprintln(os.Stderr)
+				return names
+			}
+			switch strings.ToLower(strings.TrimSpace(line)) {
+			case "y", "yes":
+				names[name] = true
+			case "", "n", "no":
+			case "a", "all":
+				for _, n := range stale[i:] {
+					names[n] = true
+				}
+				return names
+			default:
+				ui.Warnf(os.Stderr, "answer y (remove), n (keep) or all (remove this and all remaining)")
+				continue
+			}
+			break
+		}
+	}
+	return names
+}
+
 // syncTarget picks the sso-session to sync: --session, else the
 // default_sso_session setting, else the only one.
 func syncTarget(configPath string) (awsconfig.Session, error) {
@@ -173,7 +224,7 @@ func init() {
 	syncCmd.Flags().StringVar(&syncSession, "session", "", "name of the [sso-session NAME] to sync (default: the default_sso_session setting, else the only one)")
 	syncCmd.Flags().StringVarP(&syncRegion, "region", "r", "", "region for generated profiles (default: the default_region setting, else the sso-session's sso_region)")
 	syncCmd.Flags().BoolVar(&syncDryRun, "dry-run", false, "print what would change to stderr without writing anything")
-	syncCmd.Flags().BoolVar(&syncPrune, "prune", false, "remove managed profiles that SSO no longer returns")
+	syncCmd.Flags().BoolVar(&syncPrune, "prune", false, "remove managed profiles that SSO no longer returns, without asking")
 	syncCmd.Flags().BoolVar(&syncAdopt, "adopt", false, "move covered hand-written profiles into the managed block under the generated name")
 	rootCmd.AddCommand(syncCmd)
 }
