@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -39,7 +40,7 @@ profile (same account id, role name and sso-session or start URL) is skipped
 and reported. Before writing, the config file is backed up to
 <config>.hodor-backup-<timestamp>.
 
-Requires a valid SSO token: run ` + "`hodor login`" + ` first.`,
+Needs a valid SSO token; in a terminal, hodor offers to log in when it has expired.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		configPath := paths.AWSConfigFile()
@@ -73,7 +74,7 @@ Requires a valid SSO token: run ` + "`hodor login`" + ` first.`,
 func runSync(ctx context.Context, configPath string, sess awsconfig.Session, regionFlag string, dryRun, prune, adopt bool) error {
 	region := settings.SyncRegion(regionFlag, sess, loadSettings())
 
-	tok, err := ssotoken.GetValidTokenFor(ctx, ssotoken.TargetForSession(sess))
+	tok, err := syncToken(ctx, sess)
 	if err != nil {
 		return err
 	}
@@ -127,6 +128,26 @@ func runSync(ctx context.Context, configPath string, sess awsconfig.Session, reg
 	}
 	fmt.Fprintf(os.Stderr, "Updated %s\n", configPath)
 	return nil
+}
+
+// syncToken returns a valid SSO token for sess. When a login is needed and
+// hodor runs in a terminal, it offers to run the device login right away
+// instead of failing with a "run hodor login" hint.
+func syncToken(ctx context.Context, sess awsconfig.Session) (ssotoken.Token, error) {
+	target := ssotoken.TargetForSession(sess)
+	tok, err := ssotoken.GetValidTokenFor(ctx, target)
+	if err == nil || !errors.Is(err, ssotoken.ErrLoginRequired) || !interactiveTerminal() {
+		return tok, err
+	}
+	ui.Warnf(os.Stderr, "%v", err)
+	if !askYesNo(fmt.Sprintf("Log in to sso-session %s now? [Y/n] ", sess.Name)) {
+		return ssotoken.Token{}, err
+	}
+	tok, err = ssotoken.Login(ctx, target, ssotoken.LoginOptions{Out: os.Stderr})
+	if ctx.Err() != nil {
+		return ssotoken.Token{}, fmt.Errorf("login cancelled")
+	}
+	return tok, err
 }
 
 // syncTarget picks the sso-session to sync: --session, else the
