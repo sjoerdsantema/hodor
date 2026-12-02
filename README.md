@@ -187,7 +187,7 @@ you are in a terminal, hodor starts `hodor login` for you.
 | `-r`, `--region REGION` | region to export (default: the profile's region, else the `default_region` setting, else the SSO region) |
 | `--profile-only` | export only `AWS_PROFILE` and the region. SDKs then refresh credentials from the SSO token themselves |
 | `-c`, `--console` | open the AWS console for the profile instead of exporting credentials (works without the wrapper) |
-| `--browser NAME`, `--isolate` | with `-c`: browser choice, see [`hodor console`](#hodor-console) |
+| `--browser NAME`, `--isolate`, `--fresh` | with `-c`: browser choice, see [`hodor console`](#hodor-console) |
 | `-v`, `--version` | print the version |
 
 ```sh
@@ -277,9 +277,13 @@ passed through as `<name>/home`, so consoles without a shorthand still work. On 
 
 `hodor console --list-services` prints the full list.
 
-The sign-in signs the browser out of any other AWS console session first, because AWS refuses a
-new console sign-in while one is active. To keep several accounts open side by side, use
-`--isolate` with chrome, brave or edge.
+Without isolation, the sign-in signs the browser out of any other AWS console session first,
+because AWS refuses a new console sign-in while one is active. To keep several accounts open
+side by side, use `--isolate` with chrome, brave or edge: each profile then gets its own browser
+profile and hodor skips the sign-out. hodor also remembers until when each isolated console
+session is valid (the expiry of the role credentials it signed in with). While it is, opening
+the console again goes straight to the console page in that session, without a new sign-in. If
+you signed out yourself, or see the AWS sign-in page, add `--fresh` to sign out and in again.
 
 | Flag | Meaning |
 | --- | --- |
@@ -288,6 +292,7 @@ new console sign-in while one is active. To keep several accounts open side by s
 | `-r`, `--region REGION` | console region |
 | `--browser NAME` | `default`, `chrome`, `brave`, `edge`, `arc`, `firefox`, `safari` (default: the `browser` setting, else the system default) |
 | `--isolate` | separate browser profile per hodor profile (chrome, brave, edge), so consoles of different accounts can be signed in side by side |
+| `--fresh` | with isolation: sign out and in again instead of reusing the profile's console session |
 | `--url` | print the sign-in URL to stdout instead of opening it. **The URL contains a sign-in token, so treat it as a secret** |
 
 ```sh
@@ -591,6 +596,7 @@ do not set it yourself.
 | `~/.hodor/state.json` | recently used profiles |
 | `~/.hodor/cache/creds/` | role credentials, only with `HODOR_CREDS_BACKEND=file` |
 | `~/.hodor/browser-profiles/` | per-profile browser data for `console --isolate` |
+| `~/.hodor/console-sessions.json` | until when each isolated console session is valid (no credentials) |
 
 - hodor creates its cache and state files with mode `0600` in directories with mode `0700`,
   and writes them atomically. `hodor doctor` warns when permissions are looser and prints the

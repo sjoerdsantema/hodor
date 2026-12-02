@@ -76,9 +76,10 @@ func init() {
 	f.BoolVarP(&assumeUnset, "unset", "u", false, "remove hodor's AWS variables from the current shell")
 	f.StringVarP(&assumeRegion, "region", "r", "", "region to export (default: the profile's region, else the default_region setting, else its SSO region)")
 	f.BoolVar(&assumeProfileOnly, "profile-only", false, "export only AWS_PROFILE and the region; SDKs then refresh credentials from the SSO token themselves")
-	f.BoolVarP(&assumeConsole, "console", "c", false, "open the AWS console for the profile in the browser instead of exporting credentials (signs the browser out of any other console session first; see --isolate)")
+	f.BoolVarP(&assumeConsole, "console", "c", false, "open the AWS console for the profile in the browser instead of exporting credentials (signs the browser out of any other console session first unless isolated; see --isolate)")
 	addServiceFlag(rootCmd, &assumeService)
 	addBrowserFlags(f)
+	addFreshFlag(f)
 }
 
 // Execute runs the root command and exits non-zero on error.
@@ -148,8 +149,8 @@ func runAssume(cmd *cobra.Command, args []string) error {
 	if assumeConsole && (assumeUnset || assumeProfileOnly) {
 		return errors.New("--console/--service cannot be combined with --unset or --profile-only")
 	}
-	if !assumeConsole && (cmd.Flags().Changed("browser") || cmd.Flags().Changed("isolate")) {
-		return errors.New("--browser and --isolate need --console or --service")
+	if !assumeConsole && (cmd.Flags().Changed("browser") || cmd.Flags().Changed("isolate") || cmd.Flags().Changed("fresh")) {
+		return errors.New("--browser, --isolate and --fresh need --console or --service")
 	}
 	browserName, isolate := browser.Default, false
 	if assumeConsole {
@@ -188,7 +189,7 @@ func runAssume(cmd *cobra.Command, args []string) error {
 	region := profileRegion(assumeRegion, p)
 	if assumeConsole {
 		// Nothing goes to stdout, so the wrapper evals nothing.
-		return openConsole(ctx, p, region, assumeService, false, browserName, isolate)
+		return openConsole(ctx, p, region, assumeService, false, browserName, isolate, freshFlag)
 	}
 	regionLabel := region
 	if regionLabel == "" {

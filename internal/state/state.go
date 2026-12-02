@@ -93,7 +93,7 @@ func (s *State) Save() error {
 	if err != nil {
 		return err
 	}
-	return writeFile(append(b, '\n'))
+	return writeFile(Path(), append(b, '\n'))
 }
 
 // LastProfile returns the last successfully used profile, or "" when unknown.
@@ -145,7 +145,8 @@ func normalize(names []string) []string {
 	return out
 }
 
-func writeFile(b []byte) error {
+// writeFile replaces path atomically with mode 0600 in a 0700 HodorHome.
+func writeFile(path string, b []byte) error {
 	dir := paths.HodorHome()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
@@ -167,5 +168,5 @@ func writeFile(b []byte) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp, Path())
+	return os.Rename(tmp, path)
 }

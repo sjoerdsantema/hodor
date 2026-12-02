@@ -14,6 +14,7 @@ import (
 	"github.com/sjoerdsantema/hodor/internal/console"
 	"github.com/sjoerdsantema/hodor/internal/creds"
 	"github.com/sjoerdsantema/hodor/internal/paths"
+	"github.com/sjoerdsantema/hodor/internal/state"
 	"github.com/sjoerdsantema/hodor/internal/ui"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -46,11 +47,15 @@ as a secret.
 The browser is --browser, else the browser setting, else the system default.
 --isolate (or the browser_isolation setting) opens chrome, brave or edge with
 a separate user-data dir per profile, so consoles of different accounts can
-be signed in side by side.`,
+be signed in side by side. Without isolation, hodor first signs the browser
+out of any other console session, because AWS refuses a sign-in while one is
+active. With isolation, hodor reuses the profile's console session while it
+is valid and opens the console page directly; --fresh signs in again.`,
 	Example: `  hodor console acme-dev/AdminAccess-111111111111
   hodor console acme-dev -s ddb
   hodor console acme-dev --service s3 --region eu-west-1
   hodor console acme-dev --browser chrome --isolate
+  hodor console acme-dev --isolate --fresh
   hodor console acme-dev --url | pbcopy`,
 	Args:              cobra.MaximumNArgs(1),
 	ValidArgsFunction: completeProfiles,
@@ -68,7 +73,7 @@ be signed in side by side.`,
 		if err != nil {
 			return err
 		}
-		return openConsole(ctx, p, profileRegion(consoleRegion, p), consoleService, consoleURL, b, isolate)
+		return openConsole(ctx, p, profileRegion(consoleRegion, p), consoleService, consoleURL, b, isolate, freshFlag)
 	},
 }
 
@@ -80,7 +85,13 @@ const consoleLogoutDelay = 2 * time.Second
 var (
 	browserFlag string
 	isolateFlag bool
+	freshFlag   bool
 )
+
+// addFreshFlag adds --fresh, shared by `hodor console` and the root -c path.
+func addFreshFlag(f *pflag.FlagSet) {
+	f.BoolVar(&freshFlag, "fresh", false, "sign out and in again instead of reusing the isolated profile's console session")
+}
 
 func addBrowserFlags(f *pflag.FlagSet) {
 	f.StringVar(&browserFlag, "browser", "", "browser to open the console in: "+strings.Join(browser.Names(), ", ")+" (default: the browser setting, else the system default)")
@@ -105,13 +116,42 @@ func browserChoice(f *pflag.FlagSet) (string, bool, error) {
 	return b, isolate, nil
 }
 
-// openConsole signs in to the console as p and opens it in the chosen
-// browser (validated by browserChoice), or prints the URL to stdout when printURL is set. The URL and
-// the credentials are never written to stderr.
-func openConsole(ctx context.Context, p awsconfig.Profile, region, service string, printURL bool, browserName string, isolate bool) error {
-	if _, err := console.BuildDestination(region, service); err != nil {
+// openConsole opens the console as p in the chosen browser (validated by
+// browserChoice), or prints the sign-in URL to stdout when printURL is set.
+// The URL and the credentials are never written to stderr.
+//
+// In an isolated browser profile, a console session hodor signed in earlier
+// is reused while it is valid: the console page opens directly, without a
+// new sign-in. fresh signs out and in again instead. A shared browser
+// profile always signs out of any other console session first.
+func openConsole(ctx context.Context, p awsconfig.Profile, region, service string, printURL bool, browserName string, isolate, fresh bool) error {
+	destination, err := console.BuildDestination(region, service)
+	if err != nil {
 		return err
 	}
+	label := service
+	if svc, ok := console.ResolveService(service); ok {
+		label = svc.Name
+	}
+	isolated := !printURL && isolate && browser.Supports(browserName)
+
+	if isolated && !fresh {
+		if expires, ok := state.ConsoleSession(p.Name, p.AccountID, p.RoleName, time.Now()); ok {
+			argv, err := browser.Command(browserName, isolate, p.Name, destination, paths.HodorHome())
+			if err != nil {
+				return err
+			}
+			if err := browser.Open(argv, destination); err != nil {
+				return err
+			}
+			printConsoleOpened(p, label, region, browserName, isolated,
+				fmt.Sprintf(" in the existing session (until %s)", expires.Local().Format("15:04")))
+			ui.Hint(os.Stderr, "Signed out or seeing the AWS sign-in page? Add --fresh to sign in again.")
+			rememberProfile(p.Name)
+			return nil
+		}
+	}
+
 	c, err := creds.Get(ctx, p, creds.Options{Out: os.Stderr})
 	if err != nil {
 		return err
@@ -124,21 +164,23 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 	if err != nil {
 		return err
 	}
-	label := service
-	if svc, ok := console.ResolveService(service); ok {
-		label = svc.Name
-	}
 	if printURL {
 		if _, err := fmt.Fprintln(os.Stdout, loginURL); err != nil {
 			return err
 		}
-	} else {
-		if w := browser.Warning(browserName, isolate); w != "" {
-			ui.Warnf(os.Stderr, "%s", w)
-		}
-		// Sign out of any existing console session first: AWS refuses the
-		// login while one is active. The logout cannot redirect to the login
-		// URL, so open both, with a pause so the logout lands first.
+		rememberProfile(p.Name)
+		return nil
+	}
+
+	if w := browser.Warning(browserName, isolate); w != "" {
+		ui.Warnf(os.Stderr, "%s", w)
+	}
+	// Sign out of any existing console session first: AWS refuses the login
+	// while one is active. An isolated browser profile only ever holds this
+	// profile's own session, so it needs this only with --fresh. The logout
+	// cannot redirect to the login URL, so open both, with a pause so the
+	// logout lands first.
+	if !isolated || fresh {
 		logoutArgv, err := browser.Command(browserName, isolate, p.Name, console.LogoutURL, paths.HodorHome())
 		if err != nil {
 			return err
@@ -151,33 +193,43 @@ func openConsole(ctx context.Context, p awsconfig.Profile, region, service strin
 			return ctx.Err()
 		case <-time.After(consoleLogoutDelay):
 		}
-		argv, err := browser.Command(browserName, isolate, p.Name, loginURL, paths.HodorHome())
-		if err != nil {
-			return err
+	}
+	argv, err := browser.Command(browserName, isolate, p.Name, loginURL, paths.HodorHome())
+	if err != nil {
+		return err
+	}
+	if err := browser.Open(argv, loginURL); err != nil {
+		return err
+	}
+	if isolated {
+		if err := state.RecordConsoleSession(p.Name, p.AccountID, p.RoleName, c.Expiration, time.Now()); err != nil {
+			ui.Warnf(os.Stderr, "could not save %s: %v", state.ConsoleSessionsPath(), err)
 		}
-		if err := browser.Open(argv, loginURL); err != nil {
-			return err
-		}
-		where := ""
-		if browserName != browser.Default {
-			where = " with " + browserName
-			if isolate && browser.Supports(browserName) {
-				where += " (isolated profile)"
-			}
-		}
-		what := ui.Info(label) + " console"
-		if strings.HasPrefix(label, "console") {
-			what = ui.Info(label) // "console home", not "console home console"
-		}
-		fmt.Fprintf(os.Stderr, "[%s] opened the %s as %s in %s (%s)%s%s\n",
-			ui.Profile(p.Name), what, ui.Bold(p.RoleName), ui.Bold(p.AccountID), ui.Info(region), where,
-			ui.Wink(ui.EventConsole))
-		if !isolate || !browser.Supports(browserName) {
-			ui.Hint(os.Stderr, ui.ConsoleSignoutHint)
-		}
+	}
+	printConsoleOpened(p, label, region, browserName, isolated, "")
+	if !isolated {
+		ui.Hint(os.Stderr, ui.ConsoleSignoutHint)
 	}
 	rememberProfile(p.Name)
 	return nil
+}
+
+// printConsoleOpened prints the "[profile] opened the ... console" line.
+func printConsoleOpened(p awsconfig.Profile, label, region, browserName string, isolated bool, extra string) {
+	where := ""
+	if browserName != browser.Default {
+		where = " with " + browserName
+		if isolated {
+			where += " (isolated profile)"
+		}
+	}
+	what := ui.Info(label) + " console"
+	if strings.HasPrefix(label, "console") {
+		what = ui.Info(label) // "console home", not "console home console"
+	}
+	fmt.Fprintf(os.Stderr, "[%s] opened the %s as %s in %s (%s)%s%s%s\n",
+		ui.Profile(p.Name), what, ui.Bold(p.RoleName), ui.Bold(p.AccountID), ui.Info(region), where, extra,
+		ui.Wink(ui.EventConsole))
 }
 
 func init() {
@@ -187,6 +239,7 @@ func init() {
 	f.BoolVar(&consoleURL, "url", false, "print the sign-in URL to stdout instead of opening the browser (it contains a sign-in token)")
 	f.BoolVar(&consoleListServices, "list-services", false, "list the --service shorthands and exit")
 	addBrowserFlags(f)
+	addFreshFlag(f)
 	rootCmd.AddCommand(consoleCmd)
 }
 
