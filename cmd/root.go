@@ -204,6 +204,7 @@ func runAssume(cmd *cobra.Command, args []string) error {
 		}
 		fmt.Fprintf(os.Stderr, "[%s] using profile %s in %s (%s); SDKs refresh credentials from the SSO session%s\n",
 			ui.Profile(p.Name), ui.Bold(p.RoleName), ui.Bold(p.AccountID), ui.Info(regionLabel), ui.Wink(ui.EventProfileOnly))
+		isolationHint()
 		rememberProfile(p.Name)
 		return nil
 	}
@@ -218,8 +219,18 @@ func runAssume(cmd *cobra.Command, args []string) error {
 	fmt.Fprintf(os.Stderr, "[%s] assumed %s in %s (%s), expires %s%s\n",
 		ui.Profile(p.Name), ui.Bold(p.RoleName), ui.Bold(p.AccountID), ui.Info(regionLabel),
 		ui.Success(c.Expiration.Local().Format("15:04")), ui.Wink(ui.EventAssume))
+	isolationHint()
 	rememberProfile(p.Name)
 	return nil
+}
+
+// isolationHint points at the browser_isolation setting while it is off, so
+// the console of one account does not sign out another. When it is on with a
+// browser that cannot isolate, the console itself warns.
+func isolationHint() {
+	if !loadSettings().BrowserIsolation {
+		ui.Hint(os.Stderr, ui.IsolationHint)
+	}
 }
 
 // selectProfile resolves the profile argument, opening the picker when no

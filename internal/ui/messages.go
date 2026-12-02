@@ -16,6 +16,10 @@ const UnknownProfileHint = "Hodor? Hodor looked behind every door. Run `hodor pr
 // shared browser profile.
 const ConsoleSignoutHint = "Opening the console signs this browser out of any other AWS console session first. Use --isolate (chrome, brave, edge) to keep accounts open side by side."
 
+// IsolationHint is the dim hint printed after assuming a role while browser
+// isolation is off.
+const IsolationHint = "Browser isolation opens each profile's console in its own browser profile (chrome, brave, edge), so accounts stay signed in side by side: hodor config set browser_isolation true"
+
 // ForWriter returns the styles for w: colour rules of the file when w is an
 // *os.File, plain text for any other writer.
 func ForWriter(w io.Writer) Styles { return stylesForWriter(w) }
