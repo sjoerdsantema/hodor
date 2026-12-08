@@ -19,8 +19,15 @@ import (
 	"golang.org/x/term"
 )
 
-// Height is the number of visible rows in the list.
-const Height = 15
+// The list shows as many rows as fit in the terminal, but at least minRows.
+const (
+	// defaultRows is used when the terminal size is unknown.
+	defaultRows = 15
+	minRows     = 3
+	// chromeRows is the number of lines View prints besides the list rows:
+	// title, description, filter, "↑ more", "↓ more" and the trailing newline.
+	chromeRows = 6
+)
 
 // Picker titles. TitleMatching and TitleNoMatch take the query (%q).
 const (
@@ -134,8 +141,10 @@ func Choose(ctx context.Context, title, description string, items []Item) (strin
 
 // run shows m on stderr, reading keys from tty, and returns the chosen name.
 func run(ctx context.Context, tty *os.File, m model) (string, error) {
-	if w, _, err := term.GetSize(int(os.Stderr.Fd())); err == nil {
+	if w, h, err := term.GetSize(int(os.Stderr.Fd())); err == nil {
 		m.width = w
+		m.fitHeight(h)
+		m.centerCursor()
 	}
 	prog := tea.NewProgram(m,
 		tea.WithInput(tty),
@@ -185,7 +194,7 @@ func newModel(title, desc string, items []item, preselect string) model {
 		title:  title,
 		desc:   desc,
 		items:  items,
-		height: min(Height, len(items)),
+		height: min(defaultRows, len(items)),
 	}
 	m.refilter()
 	for i, idx := range m.shown {
@@ -194,10 +203,23 @@ func newModel(title, desc string, items []item, preselect string) model {
 			break
 		}
 	}
-	// Start with the preselected row in the middle of the window, not
-	// pinned to the top, so its neighbours are visible too.
-	m.offset = clamp(m.cursor-m.height/2, 0, max(0, len(m.shown)-m.height))
+	m.centerCursor()
 	return m
+}
+
+// fitHeight sizes the list to a terminal of termRows lines.
+func (m *model) fitHeight(termRows int) {
+	if termRows <= 0 {
+		return
+	}
+	m.height = min(max(minRows, termRows-chromeRows), len(m.items))
+	m.scrollToCursor()
+}
+
+// centerCursor puts the highlighted row in the middle of the window, not
+// pinned to an edge, so its neighbours are visible too.
+func (m *model) centerCursor() {
+	m.offset = clamp(m.cursor-m.height/2, 0, max(0, len(m.shown)-m.height))
 }
 
 func (m model) Init() tea.Cmd { return nil }
@@ -206,6 +228,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
+		m.fitHeight(msg.Height)
 		return m, nil
 	case tea.KeyMsg:
 		switch msg.Type {
@@ -352,7 +375,7 @@ func (m model) View() string {
 	b.WriteString(fit(line+count) + "\n")
 
 	// "↑ n more" / "↓ n more" lines are always present (blank when there is
-	// nothing to scroll to) so the picker keeps a fixed height.
+	// nothing to scroll to) so the picker keeps its height while scrolling.
 	above := m.offset
 	below := len(m.shown) - m.offset - m.height
 	b.WriteString(m.moreLine("↑", above) + "\n")
